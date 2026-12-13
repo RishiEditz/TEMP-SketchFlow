@@ -127,3 +127,55 @@ No console errors in any of the steps above (only a benign iframe `focus-without
 - **Windows EXE on Windows:** the installer and portable EXE were built successfully with the fixed config (cross-built with Wine). They have not been run on a real Windows PC yet.
 - **Live Web3Forms send with the configured key:** Web3Forms refuses requests from the build environment's data-centre IP before it checks the key (403: "Use our API in client side or contact support with server IP address"). The app classifies this as a network block (not the monthly limit), keeps the form open and keeps the draft. Send one test message from a normal browser to confirm delivery.
 - **Real Web3Forms quota response:** detection relies on the documented message ("monthly submission limit"). The exact live response at quota could not be triggered.
+
+## Round 8 (reliability, ML mode, navigation fix) — automated tests only
+
+This round was verified **without a browser**: the sandbox could not download Chromium (Playwright's
+CDN is blocked), so anything visual was not re-checked by hand. What *was* run is listed below.
+
+- `npm run check` (typecheck + eslint + Vitest): **202 passed, 1 skipped**. Build succeeds.
+- **Navigation:** a jsdom test renders the real `App` at `#/code` with no project open. The redirect
+  happens after mount (effect), exactly once, with no React "update during render" or
+  "maximum update depth" warnings. This was the render-phase `setTimeout(navigate)` bug.
+- **Error boundary:** a throwing child shows the recovery panel and "Try again" re-renders it.
+- **ML pipeline:** the bundled digit weights classify 59/60 shipped samples correctly; an empty
+  canvas returns a flat 10-way distribution (no confident guess); one prediction takes < 15 ms.
+  The **generated digit app itself** runs in jsdom (canvas → `preprocess28` → `classifyGlyph` → DOM)
+  and shows the correct digit with a confidence.
+- **Generated ML projects:** all nine types are written to disk, every `.js` file passes
+  `node --check`, and each project's own `node --test tests/model.test.mjs` passes.
+- **Storage:** ordering (older writes never land last), the saved indicator not clearing for a newer
+  revision, pending saves finishing before switching/deleting, autosave, quota detection,
+  backup → restore as a new project, import rejection, damaged-record detection, ZIP path safety.
+- **Fixed while testing:** `document.getElementById('main').scrollTo` crashed in environments
+  without `scrollTo` (some embedded webviews); it now falls back to `scrollTop`.
+
+## Round 9 — offline, page mounts
+
+- `tests/offline.test.ts` (4): `public/sw.js` is executed in a VM with stubbed Cache Storage and
+  network. Install caches the shell and `preview.html`; activate deletes older cache versions;
+  assets are served from cache with the network down; an offline **navigation** returns the cached
+  app shell (so a reload works); an asset never seen before returns a 503 with a human message
+  instead of hanging; other origins, `sw.js` itself and non-GET requests are never intercepted.
+- `tests/ui.test.tsx` grew to 15: the Machine Learning mode's **Create the ML project** button is
+  clicked for real and the generated files (index/app/model/model-data/tests/README) are persisted,
+  then every page is mounted with a real project.
+- Verified with `vite preview` (production build): `/`, `/sw.js`, `/preview.html` and the emitted
+  chunks all return 200, so the worker is actually published by the build.
+
+## Round 10 — accessibility, performance, offline install, ML templates
+
+- `axe-core` audits three screens (app shell, Machine Learning mode, flowchart editor) against the
+  real DOM: **no serious or critical violations**. Colour contrast is excluded because jsdom does not
+  lay out or paint; a sanity check confirmed the audit does flag unnamed buttons and images without
+  `alt`, so a pass means something.
+- Performance budgets: eight stacks + a full website + an ML project generate within a generous
+  limit, and saving/opening a 200-file project stays fast (measured in this container: 8 stacks
+  ≈ 40 ms, site ≈ 2 ms, ML ≈ 16 ms, 200-file save ≈ 2 ms).
+- The web app is installable: manifest checked field by field, icons verified to exist, and
+  `vite preview` confirms the file is published.
+- Nine ML templates verified to name an existing model for their task and to generate a project with
+  an honest README.
+
+Not verified in this round: any screenshot, real touch input on Android, a packaged Windows build,
+OCR accuracy on real photos, and the local WebLLM models.

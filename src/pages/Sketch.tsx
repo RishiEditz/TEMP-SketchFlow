@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, Plus, ScanLine, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
 import { useApp } from '../store/app';
 import { pickFile } from '../platform';
-import { imageToCanvas, recognise } from '../sketch/recognize';
+import { imageToCanvas, recognise, RecognitionCancelled, guessOrientation } from '../sketch/recognize';
 import type { DetectedEdge, DetectedNode, Recognition } from '../sketch/recognize';
 import { NODE_KINDS, KIND_INFO, isBranching } from '../engine/ir';
 import type { NodeKind, Workflow } from '../engine/ir';
@@ -34,8 +34,13 @@ export default function Sketch() {
   const [target, setTarget] = useState<'new' | 'current'>(current ? 'current' : 'new');
   const [keepPositions, setKeepPositions] = useState(true);
   const token = useRef(0);
+  const abort = useRef<AbortController | null>(null);
+  const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => () => { if (imgUrl) URL.revokeObjectURL(imgUrl); }, [imgUrl]);
+  // Cancel any running recognition when the page is left, and free the OCR worker.
+  useEffect(() => () => { abort.current?.abort(); }, []);
 
   const choose = async () => {
     let f: File | null;
@@ -47,6 +52,8 @@ export default function Sketch() {
       if (imgUrl) URL.revokeObjectURL(imgUrl);
       setImgUrl(URL.createObjectURL(f));
       setCanvas(c);
+      canvasRef.current = c;
+      setRotation(0);
       setRec(null); setNodes([]); setEdges([]); setText(''); setError(null);
     } catch (e) {
       toast({ kind: 'error', text: `Could not read the image: ${errorMessage(e)}` });
@@ -56,12 +63,20 @@ export default function Sketch() {
   const run = async () => {
     if (!canvas) return;
     const my = ++token.current;
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
     setError(null);
     setRec(null);
     setProgress({ stage: 'Starting…', value: null });
     const t0 = performance.now();
     try {
-      const r = await recognise(canvas, { useShapes, progress: (stage, value) => { if (my === token.current) setProgress({ stage, value }); } });
+      const r = await recognise(canvas, {
+        useShapes,
+        rotate: rotation,
+        signal: controller.signal,
+        progress: (stage, value) => { if (my === token.current) setProgress({ stage, value }); },
+      });
       if (my !== token.current) return;
       setRec(r);
       setNodes(r.nodes);
@@ -70,14 +85,20 @@ export default function Sketch() {
       track('feature', `sketch.${r.mode}`);
       track('perf', 'sketch', performance.now() - t0);
     } catch (e) {
-      if (my !== token.current) return;
+      if (my !== token.current || e instanceof RecognitionCancelled) return;
       setError(errorMessage(e));
       track('error', 'sketch.failed');
     } finally {
       if (my === token.current) setProgress(null);
     }
   };
-  const cancel = () => { token.current++; setProgress(null); };
+  const cancel = () => {
+    // Stops the OCR worker between steps instead of letting it finish in the background.
+    abort.current?.abort();
+    token.current++;
+    setProgress(null);
+    toast({ kind: 'info', text: 'Recognition cancelled. The image is still here.' }, 3000);
+  };
 
   const buildFromShapes = (): Workflow => {
     const ids = new Set(nodes.map((n) => n.id));
@@ -127,6 +148,12 @@ export default function Sketch() {
           <span className="inline-flex items-center gap-1 text-[12px] text-neutral-500 md:hidden"><Camera className="h-3.5 w-3.5" />On phones you can take a photo directly.</span>
           {canvas && <Button variant="primary" icon={<ScanLine className="h-4 w-4" />} onClick={() => void run()} loading={!!progress}>Recognise</Button>}
           {progress && <Button size="sm" variant="ghost" onClick={cancel}>Cancel</Button>}
+          {canvas && !progress && (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setRotation((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270)} title="Rotate the image 90° if it was drawn or photographed sideways">Rotate 90° ({rotation}°)</Button>
+              <Button size="sm" variant="ghost" onClick={() => { if (canvasRef.current) { setRotation(guessOrientation(canvasRef.current)); toast({ kind: 'info', text: 'Chose the orientation with upright text lines. Adjust with Rotate if it is wrong.' }, 5000); } }} title="Automatically detect a sideways photo">Auto-rotate</Button>
+            </>
+          )}
         </div>
         <div className="mt-3"><Toggle checked={useShapes} onChange={setUseShapes} label="Detect shapes and arrows" description="Uses OpenCV.js. Turn off to read a written list of steps instead (text only)." /></div>
         <p className="mt-3 text-[12px] text-neutral-500">Tips: dark pen on white paper, boxes fully closed, arrows touching the shapes, photo taken straight from above with even light.</p>

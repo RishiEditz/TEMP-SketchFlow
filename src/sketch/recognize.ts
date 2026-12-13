@@ -15,6 +15,60 @@ export interface Recognition { nodes: DetectedNode[]; edges: DetectedEdge[]; wid
 
 export type Progress = (stage: string, value: number | null) => void;
 
+/** Thrown when a recognition run is cancelled (the UI shows nothing and keeps the image). */
+export class RecognitionCancelled extends Error {
+  constructor() { super('Recognition cancelled.'); this.name = 'RecognitionCancelled'; }
+}
+
+export interface RecogniseOptions {
+  useShapes: boolean;
+  progress: Progress;
+  /** Aborting stops OCR between steps and frees the worker immediately. */
+  signal?: AbortSignal;
+  /** Compensates for photos taken sideways/upside down (0, 90, 180, 270). */
+  rotate?: 0 | 90 | 180 | 270;
+}
+
+/** Rotates a canvas by a multiple of 90°. Never mutates the input. */
+export function rotateCanvas(source: HTMLCanvasElement, degrees: 0 | 90 | 180 | 270): HTMLCanvasElement {
+  if (degrees % 360 === 0) return source;
+  const swap = degrees === 90 || degrees === 270;
+  const c = document.createElement('canvas');
+  c.width = swap ? source.height : source.width;
+  c.height = swap ? source.width : source.height;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((degrees * Math.PI) / 180);
+  ctx.drawImage(source, -source.width / 2, -source.height / 2);
+  return c;
+}
+
+/** Chooses the rotation that puts the most horizontal strokes (text lines) upright. */
+export function guessOrientation(canvas: HTMLCanvasElement): 0 | 90 | 180 | 270 {
+  const small = document.createElement('canvas');
+  const scale = Math.min(1, 320 / Math.max(canvas.width, canvas.height));
+  small.width = Math.max(1, Math.round(canvas.width * scale));
+  small.height = Math.max(1, Math.round(canvas.height * scale));
+  const ctx = small.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 0;
+  ctx.drawImage(canvas, 0, 0, small.width, small.height);
+  const { data } = ctx.getImageData(0, 0, small.width, small.height);
+  const ink = (x: number, y: number) => {
+    const i = (y * small.width + x) * 4;
+    const v = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+    return v < 0.55 ? 1 : 0;
+  };
+  // Horizontal transitions are high when text lines run left-to-right.
+  let horizontal = 0, vertical = 0;
+  for (let y = 1; y < small.height; y++) for (let x = 0; x < small.width; x++) horizontal += ink(x, y) !== ink(x, y - 1) ? 1 : 0;
+  for (let x = 1; x < small.width; x++) for (let y = 0; y < small.height; y++) vertical += ink(x, y) !== ink(x - 1, y) ? 1 : 0;
+  // Fewer horizontal transitions than vertical ones means the text is running top-to-bottom.
+  if (vertical > horizontal * 1.35) return 90;
+  if (horizontal > vertical * 1.35) return 0;
+  if (small.height > small.width * 1.15) return 90; // portrait photo of a landscape drawing
+  return 0;
+}
+
 let cvPromise: Promise<any> | null = null;
 
 export function loadOpenCV(timeoutMs = 90_000): Promise<any> {
@@ -205,15 +259,24 @@ interface Word { text: string; box: Box; conf: number }
 
 type OcrWorker = Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>;
 
-async function createOcr(progress: Progress): Promise<OcrWorker> {
+async function createOcr(progress: Progress, signal?: AbortSignal): Promise<OcrWorker> {
   const { createWorker } = await import('tesseract.js');
+  if (signal?.aborted) throw new RecognitionCancelled();
   progress('Loading text recognition (Tesseract.js)…', null);
-  return createWorker('eng', 1, {
+  const worker = await createWorker('eng', 1, {
     logger: (m: { status: string; progress: number }) => {
       if (m.status === 'recognizing text') progress('Recognising text…', m.progress);
       else progress(m.status.charAt(0).toUpperCase() + m.status.slice(1) + '…', m.progress ?? null);
     },
   });
+  if (signal?.aborted) { await worker.terminate(); throw new RecognitionCancelled(); }
+  // Flowchart labels are short, mixed-case words and numbers; disabling word lists and trimming
+  // the character set measurably improves handwriting and small print.
+  await worker.setParameters({
+    preserve_interword_spaces: '1',
+    tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ?!.,:;<>=-+*/%()\'"',
+  });
+  return worker;
 }
 
 async function ocrPage(worker: OcrWorker, canvas: HTMLCanvasElement): Promise<{ words: Word[]; text: string }> {
@@ -254,7 +317,10 @@ function guessKindFromText(kind: NodeKind, label: string, isFirst: boolean, isLa
   return kind;
 }
 
-export async function recognise(canvas: HTMLCanvasElement, opts: { useShapes: boolean; progress: Progress }): Promise<Recognition> {
+export async function recognise(original: HTMLCanvasElement, opts: RecogniseOptions): Promise<Recognition> {
+  const canvas = opts.rotate ? rotateCanvas(original, opts.rotate) : original;
+  const signal = opts.signal;
+  const check = () => { if (signal?.aborted) throw new RecognitionCancelled(); };
   const notes: string[] = [];
   let shapes: Shape[] = [];
   let lines: Array<{ a: number; b: number; mid: { x: number; y: number } }> = [];
@@ -265,18 +331,21 @@ export async function recognise(canvas: HTMLCanvasElement, opts: { useShapes: bo
       const cv = await loadOpenCV();
       opts.progress('Detecting shapes and arrows…', null);
       await new Promise((r) => setTimeout(r, 30));
+      check();
       ({ shapes, edges: lines } = detectShapesAndLines(cv, canvas));
       mode = shapes.length ? 'shapes' : 'text-only';
       if (!shapes.length) notes.push('No closed shapes were found, so the text was read as a list of steps instead. Make sure boxes are fully closed and drawn with dark lines.');
     } catch (e) {
+      if (e instanceof RecognitionCancelled) throw e;
       notes.push(`Shape detection unavailable: ${e instanceof Error ? e.message : String(e)} Falling back to text-only recognition.`);
     }
   }
-  const worker = await createOcr(opts.progress);
+  const worker = await createOcr(opts.progress, signal);
   let words: Word[] = [];
   let text = '';
   const shapeText = new Map<number, { text: string; conf: number }>();
   try {
+    if (signal?.aborted) throw new RecognitionCancelled();
     ({ words, text } = await ocrPage(worker, canvas));
     if (mode === 'text-only') {
       return { nodes: [], edges: [], width: canvas.width, height: canvas.height, mode, notes, rawText: text };
@@ -286,6 +355,7 @@ export async function recognise(canvas: HTMLCanvasElement, opts: { useShapes: bo
     if (missing.length) {
       await worker.setParameters({ tessedit_pageseg_mode: '6' as any });
       for (let k = 0; k < missing.length; k++) {
+        check();
         opts.progress(`Reading text in shape ${k + 1} of ${missing.length}…`, k / missing.length);
         shapeText.set(missing[k].i, await ocrShape(worker, canvas, missing[k].sh));
       }

@@ -368,10 +368,19 @@ export function parseStyle(answer: string, base: SiteStyle): SiteStyle {
 }
 
 /** Builds a complete plan from an idea using only suggestions (used for "skip the questions"). */
+/** Clear app signals in an idea ("manage my expenses", "track habits", "a dashboard for …"). */
+const APP_SIGNAL = /\b(?:app|application|dashboard|tracker|track|manage|manager|management|login|sign\s*in|profile|settings|cart|checkout|inventory|crm|admin|console|portal|screen|screens|onboarding)\b/i;
+
+/** True when a description is really an application (screens and flows) rather than a website. */
+export function ideaLooksLikeApp(idea: string): boolean {
+  return APP_SIGNAL.test(idea) && !/\b(?:website|web\s*site|landing\s+page|blog|portfolio\s+(?:website|site))\b/i.test(idea);
+}
+
 export function planFromIdea(text: string, name?: string): SitePlan {
   const analysis = analyse(text);
   const personal = isPersonalSite(text);
-  const kind = personal ? 'website' : detectKind(text);
+  // A description that is clearly an application gets app navigation (bottom bar) and screens.
+  const kind = personal ? 'website' : ideaLooksLikeApp(text) ? 'app' : detectKind(text);
   const site = name || siteNameFor(text, analysis);
   const ctx = ctxFor(text, site, analysis);
   const pages: SitePage[] = suggestPages(text, analysis).map((n) => ({ id: sid('p'), name: n, sections: defaultSections(n, ctx) }));

@@ -7,7 +7,7 @@ import { ArrowRight, Check, FastForward, Send, Sparkles, Undo2 } from 'lucide-re
 import type { SitePage, SitePlan } from '../../engine/site/model';
 import { SECTION_INFO, defaultStyle, sid } from '../../engine/site/model';
 import {
-  attachButtons, buttonExamples, ctxFor, defaultSections, detectKind, parseButtons, parsePageNames, parseSections, parseStyle, planFromIdea, siteNameFor, suggestButtons, suggestPages,
+  attachButtons, buttonExamples, ctxFor, defaultSections, detectKind, ideaLooksLikeApp, parseButtons, parsePageNames, parseSections, parseStyle, planFromIdea, siteNameFor, suggestButtons, suggestPages,
 } from '../../engine/site/suggest';
 import { Button, Card, Textarea } from '../ui';
 import { SiteFlowView } from './SiteFlowView';
@@ -24,6 +24,15 @@ const nameFrom = (idea: string) => {
   const t = siteNameFor(idea).trim();
   return t ? t.replace(/^\w/, (c) => c.toUpperCase()).slice(0, 60) : 'My Site';
 };
+
+/** App vs website for the finished plan: the idea wins unless it clearly describes a website. */
+function finalKind(plan: SitePlan, idea: string): SitePlan {
+  const wantsApp = ideaLooksLikeApp(idea);
+  const wantsSite = /\b(?:website|web\s*site|landing\s+page|blog|portfolio\s+(?:website|site))\b/i.test(idea);
+  const kind = wantsSite ? 'website' : wantsApp ? 'app' : plan.kind;
+  if (kind === plan.kind) return plan;
+  return { ...plan, kind, style: defaultStyle(kind) };
+}
 
 function describePage(p: SitePage, pages: SitePage[]): string {
   const secs = p.sections.map((s) => SECTION_INFO[s.type].title + (s.type === 'list' ? ` (${s.itemName || 'items'}: ${s.fields.map((f) => f.label).join(', ')})` : s.type === 'form' ? ` (${s.fields.map((f) => f.label).join(', ')})` : '')).join(', ');
@@ -200,7 +209,7 @@ export function SiteInterview({ initialIdea, onFinish }: { initialIdea?: string;
         <p className="text-sm font-semibold">Here is your {s.plan.kind} as a flowchart — every page, every button and where it leads:</p>
         <Card className="flex h-[55vh] overflow-hidden"><SiteFlowView plan={s.plan} className="h-full w-full" /></Card>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => onFinish(s.plan!, s.idea)}>Open in the builder</Button>
+          <Button variant="primary" icon={<Check className="h-4 w-4" />} onClick={() => onFinish(finalKind(s.plan!, s.idea), s.idea)}>Open in the builder</Button>
           {history.length > 0 && <Button variant="ghost" icon={<Undo2 className="h-4 w-4" />} onClick={undo}>Back</Button>}
         </div>
         </>

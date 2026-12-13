@@ -21,6 +21,50 @@ export function normalise(p: string) {
   return out.join('/');
 }
 
+/** npm packages that are packaged into the project but loaded from a CDN at preview time. */
+export const CDN_PACKAGES: Record<string, string> = {
+  react: 'https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js',
+  'react-dom': 'https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js',
+  'react-dom/client': 'https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js',
+};
+
+/** Package name of a bare import ("react-dom/client" → "react-dom"). */
+export function packageOf(spec: string): string {
+  return spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+}
+
+export interface MissingDependencies { packages: string[]; previewable: boolean; message: string }
+
+/**
+ * Reports npm packages a project imports that the sandboxed preview cannot load. React is served
+ * from the bundled UMD build (offline); anything else would need a CDN or a build step, so the
+ * preview says so instead of showing a blank page.
+ */
+export function missingDependencies(files: Record<string, string>, entry?: string): MissingDependencies {
+  const entryPath = entry ?? Object.keys(files).find((f) => /\.(m?jsx?|tsx?)$/.test(f)) ?? '';
+  // No JS entry at all = a static site: there are no imports to resolve, so
+  // nothing can be missing and the preview is not blocked.
+  if (!entryPath) return { packages: [], previewable: true, message: '' };
+  const roots = reachable(files, entryPath);
+  const found = new Set<string>();
+  for (const path of roots) {
+    const code = files[path];
+    if (!code) continue;
+    const re = /(?:^|\n)\s*(?:import[^;'"]*?from\s*|import\s*|require\()\s*['"]([^'"./][^'"]*)['"]/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(code))) found.add(packageOf(m[1]));
+  }
+  // Node built-ins are provided by the runner's shims (see run/console.ts), not by npm.
+  const missing = [...found].filter((p) => !(p in CDN_PACKAGES) && !p.startsWith('node:') && !['react-dom/client', 'react/jsx-runtime', 'fs', 'readline', 'path', 'os', 'process'].includes(p));
+  return {
+    packages: missing.sort(),
+    previewable: missing.length === 0,
+    message: missing.length
+      ? `The live preview runs in the browser and cannot install npm packages, so ${missing.join(', ')} cannot be loaded here. Open the code, or download the ZIP and run \`npm install && npm run dev\` — that works.`
+      : '',
+  };
+}
+
 export function dirname(p: string) {
   const i = p.lastIndexOf('/');
   return i < 0 ? '' : p.slice(0, i);

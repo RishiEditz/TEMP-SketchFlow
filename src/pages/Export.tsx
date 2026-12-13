@@ -20,7 +20,9 @@ export default function ExportPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const slug = slugify(project.name) || 'project';
   const files = Object.keys(project.files);
-  const size = Object.values(project.files).reduce((s, v) => s + new Blob([v]).size, 0);
+  // Text files: UTF-8 bytes can be computed without allocating a Blob per file (projects with
+  // hundreds of generated files are common, and this runs on every render).
+  const size = Object.values(project.files).reduce((s, v) => s + new TextEncoder().encode(v).length, 0);
   const info = STACKS[project.stack];
   const wfIssues = hasMeaningfulWorkflow(project.workflow) ? validateWorkflow(project.workflow).issues.filter((i) => i.severity === 'error') : [];
   const stale = project.generatedAt !== undefined && project.updatedAt - project.generatedAt > 2000 && !project.filesEdited;
@@ -28,6 +30,9 @@ export default function ExportPage() {
   const run = async (label: string, fn: () => Promise<{ ok: boolean; message: string }>) => {
     setBusy(label);
     try {
+      // Finish any pending save first: the exported copy must be exactly what is on screen.
+      const saved = await useApp.getState().whenSaved();
+      if (!saved) throw new Error('Your latest edits could not be saved, so the download was stopped to avoid giving you an out-of-date file. Check storage in Settings and try again.');
       const r = await fn();
       toast({ kind: r.ok ? 'success' : 'error', text: r.message });
       if (r.ok) track('feature', `export.${label}`);

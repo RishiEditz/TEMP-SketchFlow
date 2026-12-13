@@ -1,7 +1,7 @@
 // Visual editor for a site plan: pages, sections, items, form fields and buttons with their actions.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { BtnAction, FieldType, Section, SectionType, SiteButton, SitePage, SitePlan, SiteStyle } from '../../engine/site/model';
 import { ACCENTS, SECTION_INFO, newButton, sid } from '../../engine/site/model';
 import { addSection, deletePage } from '../../engine/site/graph';
@@ -217,6 +217,22 @@ export function SiteEditor({ plan, onChange, pageIdx, setPageIdx, idea }: { plan
     setPageIdx(plan.pages.length);
     setNewPage('');
   };
+  // Rebuilds this page's content from the description again (sections, cards, fields and the
+  // buttons that were generated with it). Hand-made buttons pointing at other pages are kept.
+  const regeneratePage = () => {
+    if (!confirm(`Regenerate the content of “${page.name}” from your description? Changes to this page's text, cards, fields and generated buttons are replaced.`)) return;
+    const sections = defaultSections(page.name, ctxFor(plan.idea ?? idea, plan.name));
+    const nameOf = (id: string) => plan.pages.find((p) => p.id === id)?.name ?? '';
+    const fromSections = new Set(plan.pages.flatMap((p) => p.sections.flatMap((s) => s.buttons.map((b) => b.label + '|' + nameOf(b.action.type === 'page' ? b.action.pageId : '')))));
+    const kept = page.sections.flatMap((s) => s.buttons).filter((b) => {
+      const label = b.label + '|' + nameOf(b.action.type === 'page' ? b.action.pageId : '');
+      return !fromSections.has(label);
+    });
+    const withButtons = sections.length ? sections : page.sections;
+    const first = withButtons[0];
+    if (first && kept.length) first.buttons = [...first.buttons, ...kept];
+    setPages(plan.pages.map((p) => (p.id === page.id ? { ...p, sections: withButtons } : p)));
+  };
   const removePage = () => {
     if (plan.pages.length <= 1 || !confirm(`Delete the “${page.name}” page? Buttons that open it are removed too.`)) return;
     onChange(deletePage(plan, page.id));
@@ -243,6 +259,7 @@ export function SiteEditor({ plan, onChange, pageIdx, setPageIdx, idea }: { plan
       <PageEditor key={page.id} plan={plan} page={page} onChange={onChange} actions={<>
         <Button size="sm" variant="ghost" icon={<ArrowLeft className="h-4 w-4" />} aria-label="Move page left" disabled={pageIdx === 0} onClick={() => { setPages(move(plan.pages, pageIdx, -1)); setPageIdx(pageIdx - 1); }} />
         <Button size="sm" variant="ghost" icon={<ArrowRight className="h-4 w-4" />} aria-label="Move page right" disabled={pageIdx >= plan.pages.length - 1} onClick={() => { setPages(move(plan.pages, pageIdx, 1)); setPageIdx(pageIdx + 1); }} />
+        <Button size="sm" variant="ghost" icon={<Sparkles className="h-4 w-4" />} aria-label="Regenerate this page" title="Rewrite this page's content from your description" onClick={regeneratePage} />
         <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} aria-label="Delete page" disabled={plan.pages.length <= 1} onClick={removePage} />
       </>} />
     </div>

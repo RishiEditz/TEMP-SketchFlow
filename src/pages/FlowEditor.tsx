@@ -5,7 +5,7 @@ import {
 import type { Connection, Edge, EdgeChange, NodeChange, OnSelectionChangeParams } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  AlertTriangle, CheckCircle2, Code2, Download, LayoutGrid, Maximize, PanelRight, Redo2, Sparkles, Trash2, Undo2, Wand2, X, Image as ImageIcon, Plus,
+  AlertTriangle, CheckCircle2, Code2, Copy, CopyPlus, ClipboardPaste, Download, LayoutGrid, Maximize, PanelRight, Redo2, Sparkles, Trash2, Undo2, Wand2, X, Image as ImageIcon, Plus,
 } from 'lucide-react';
 import { useApp } from '../store/app';
 import type { NodeKind, WFNode, Workflow } from '../engine/ir';
@@ -13,7 +13,7 @@ import { NODE_KINDS, KIND_INFO, isBranching, normaliseBranch, coerceWorkflow } f
 import { autoLayout, NODE_H, NODE_W } from '../engine/layout';
 import { validateWorkflow } from '../engine/validate';
 import type { Issue } from '../engine/validate';
-import { planFlow } from '../engine/flowPlan';
+import { planFlow, describeInput } from '../engine/flowPlan';
 import { workflowToSvg } from '../engine/svgExport';
 import { parseCondition, parseStatement } from '../engine/expr';
 import { FlowNode, NODE_GREY } from '../components/flow/FlowNode';
@@ -62,10 +62,10 @@ function Editor() {
   const ai = useAi();
   const rf = useReactFlow();
   const [wf, setWf] = useState<Workflow>(() => coerceWorkflow(project.workflow));
-  const past = useRef<Workflow[]>([]);
-  const future = useRef<Workflow[]>([]);
+  const [past, setPast] = useState<Workflow[]>([]);
+  const [future, setFuture] = useState<Workflow[]>([]);
   const lastCoalesce = useRef<{ key: string; at: number } | null>(null);
-  const [, force] = useState(0);
+  const clipboard = useRef<{ nodes: WFNode[]; edges: Workflow['edges'] } | null>(null);
   const [selection, setSelection] = useState<{ nodes: string[]; edges: string[] }>({ nodes: [], edges: [] });
   const [rfNodes, setRfNodes] = useState<FlowNodeType[]>([]);
   const [rfEdges, setRfEdges] = useState<Edge[]>([]);
@@ -97,41 +97,81 @@ function Editor() {
   const commit = useCallback((next: Workflow, coalesceKey?: string) => {
     const now = Date.now();
     const lc = lastCoalesce.current;
-    if (!(coalesceKey && lc && lc.key === coalesceKey && now - lc.at < 1000)) {
-      past.current.push(wf);
-      if (past.current.length > 100) past.current.shift();
-    }
+    // Rapid edits to the same field (typing a label) become one undo step.
+    const coalescing = !!(coalesceKey && lc && lc.key === coalesceKey && now - lc.at < 1000);
+    if (!coalescing) setPast((h) => [...h.slice(-99), wf]);
     lastCoalesce.current = coalesceKey ? { key: coalesceKey, at: now } : null;
-    future.current = [];
+    setFuture([]);
     setWf(next);
     projectWfRef.current = next;
     updateProject({ workflow: next });
   }, [wf, updateProject]);
 
   const undo = useCallback(() => {
-    const prev = past.current.pop();
-    if (!prev) return;
-    future.current.push(wf);
+    if (!past.length) return;
+    const prev = past[past.length - 1];
+    setPast((h) => h.slice(0, -1));
+    setFuture((f) => [wf, ...f].slice(0, 100));
     lastCoalesce.current = null;
-    setWf(prev); projectWfRef.current = prev; updateProject({ workflow: prev }); force((x) => x + 1);
-  }, [wf, updateProject]);
+    setWf(prev); projectWfRef.current = prev; updateProject({ workflow: prev });
+  }, [past, wf, updateProject]);
   const redo = useCallback(() => {
-    const nxt = future.current.pop();
-    if (!nxt) return;
-    past.current.push(wf);
-    setWf(nxt); projectWfRef.current = nxt; updateProject({ workflow: nxt }); force((x) => x + 1);
-  }, [wf, updateProject]);
+    if (!future.length) return;
+    const nxt = future[0];
+    setFuture((f) => f.slice(1));
+    setPast((h) => [...h, wf].slice(-100));
+    lastCoalesce.current = null;
+    setWf(nxt); projectWfRef.current = nxt; updateProject({ workflow: nxt });
+  }, [future, wf, updateProject]);
+
+  /** Copies the selected nodes (and the edges between them) to an in-app clipboard. */
+  const copySelection = useCallback(() => {
+    const ids = new Set(selection.nodes);
+    if (!ids.size) return false;
+    clipboard.current = {
+      nodes: wf.nodes.filter((n) => ids.has(n.id)).map((n) => ({ ...n })),
+      edges: wf.edges.filter((e) => ids.has(e.source) && ids.has(e.target)),
+    };
+    toast({ kind: 'info', text: `Copied ${ids.size} node${ids.size > 1 ? 's' : ''}.` }, 2500);
+    return true;
+  }, [selection.nodes, wf, toast]);
+
+  /** Pastes the clipboard with fresh ids, offset so the copies are visible. */
+  const pasteClipboard = useCallback(() => {
+    const clip = clipboard.current;
+    if (!clip?.nodes.length) return false;
+    const idMap = new Map<string, string>();
+    const nodes = clip.nodes.map((n) => {
+      const id = uid('n');
+      idMap.set(n.id, id);
+      return { ...n, id, x: n.x + 40, y: n.y + 40 };
+    });
+    const edges = clip.edges.map((e) => ({ ...e, id: uid('e'), source: idMap.get(e.source)!, target: idMap.get(e.target)! }));
+    commit({ ...wf, nodes: [...wf.nodes, ...nodes], edges: [...wf.edges, ...edges] });
+    setSelection({ nodes: nodes.map((n) => n.id), edges: [] });
+    return true;
+  }, [wf, commit]);
+
+  const duplicateSelection = useCallback(() => {
+    if (!copySelection()) return false;
+    return pasteClipboard();
+  }, [copySelection, pasteClipboard]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input,textarea,select,[contenteditable]')) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
-      else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if (mod && (key === 'y' || (key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
+      else if (mod && key === 'c') { if (copySelection() === true) e.preventDefault(); }
+      else if (mod && key === 'v') { if (pasteClipboard() === true) e.preventDefault(); }
+      else if (mod && key === 'd') { if (duplicateSelection() === true) e.preventDefault(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo]);
+  }, [undo, redo, copySelection, pasteClipboard, duplicateSelection]);
 
   // Removals are handled once in onDelete (nodes + their edges together); other changes only update
   // the visual state, and positions are committed on drag stop.
@@ -240,7 +280,8 @@ function Editor() {
       }
       const plan = planFlow(text);
       if (plan.kind === 'idea') {
-        toast({ kind: 'warning', text: 'That reads like an app idea rather than steps, so there is nothing to draw yet. Write the steps instead, e.g. “Ask for the price. If price > 100, print Discount. Otherwise print No discount.”' }, 9000);
+        const hint = describeInput(text);
+        toast({ kind: 'warning', text: `${hint.message} ${hint.example ? `Example: ${hint.example.split('\n').slice(0, 3).join(' · ')}` : ''}` }, 11000);
         return;
       }
       const r = plan.result;
@@ -379,6 +420,15 @@ function Editor() {
           <>
             <p className="text-neutral-500">Describe the process, ideally one step per line. Supports “if … / otherwise”, “while …”, “repeat 5 times”, “for each … in …”, “validate …” and “go back to step N”.</p>
             <Textarea rows={9} value={nlText} onChange={(e) => setNlText(e.target.value)} placeholder={'1. Start\n2. Read marks\n3. If marks >= 40\n   Display "Pass"\n4. Otherwise\n   Display "Fail"\n5. End'} className="font-mono text-[12px]" />
+            {nlText.trim() && (() => {
+              const hint = describeInput(nlText);
+              return (
+                <Callout tone={hint.kind === 'ready' ? 'success' : hint.kind === 'needs-detail' ? 'warning' : 'info'}>
+                  {hint.message}
+                  {hint.example && hint.kind !== 'ready' && <div className="mt-1 font-mono text-[11px] whitespace-pre-wrap text-neutral-600 dark:text-neutral-400">{hint.example}</div>}
+                </Callout>
+              );
+            })()}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="primary" icon={<Wand2 className="h-3.5 w-3.5" />} loading={nlBusy} disabled={!nlText.trim()} onClick={() => void fromText(false)}>Build flowchart</Button>
               <Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} disabled={!nlText.trim() || nlBusy || !(ai.status === 'ready')} onClick={() => void fromText(true)} title={ai.status === 'ready' ? 'Let the local AI model outline the steps first' : 'Load an AI model in the AI Assistant to use this'}>Outline with AI first</Button>
@@ -411,8 +461,11 @@ function Editor() {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-neutral-200 bg-white px-2 py-1 dark:border-neutral-800 dark:bg-neutral-900">
-        <Button size="sm" variant="ghost" icon={<Undo2 className="h-4 w-4" />} onClick={undo} disabled={!past.current.length} aria-label="Undo" title="Undo (Ctrl+Z)" />
-        <Button size="sm" variant="ghost" icon={<Redo2 className="h-4 w-4" />} onClick={redo} disabled={!future.current.length} aria-label="Redo" title="Redo (Ctrl+Y)" />
+        <Button size="sm" variant="ghost" icon={<Undo2 className="h-4 w-4" />} onClick={undo} disabled={!past.length} aria-label="Undo" title="Undo (Ctrl+Z)" />
+        <Button size="sm" variant="ghost" icon={<Redo2 className="h-4 w-4" />} onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (Ctrl+Y)" />
+        <Button size="sm" variant="ghost" icon={<Copy className="h-4 w-4" />} onClick={copySelection} disabled={!selection.nodes.length} aria-label="Copy selected" title="Copy (Ctrl+C)" />
+        <Button size="sm" variant="ghost" icon={<ClipboardPaste className="h-4 w-4" />} onClick={pasteClipboard} disabled={!clipboard.current?.nodes.length} aria-label="Paste" title="Paste (Ctrl+V)" />
+        <Button size="sm" variant="ghost" icon={<CopyPlus className="h-4 w-4" />} onClick={duplicateSelection} disabled={!selection.nodes.length} aria-label="Duplicate selected" title="Duplicate (Ctrl+D)" />
         <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={deleteSelected} disabled={!selection.nodes.length && !selection.edges.length} aria-label="Delete selected" title="Delete selected" />
         <span className="mx-1 h-5 w-px bg-neutral-200 dark:bg-neutral-700" />
         <Button size="sm" variant="ghost" icon={<LayoutGrid className="h-4 w-4" />} onClick={layout} disabled={!wf.nodes.length}>Auto-layout</Button>

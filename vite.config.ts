@@ -38,6 +38,10 @@ export default defineConfig({
         manualChunks: {
           react: ['react', 'react-dom'],
           flow: ['@xyflow/react'],
+          // Heavy, optional engines: each stays in its own chunk and is only downloaded when the
+          // feature that needs it is opened (local AI, ML weights, OCR).
+          llm: ['@mlc-ai/web-llm'],
+          ml: ['sucrase', 'jszip'],
           editor: [
             'codemirror', '@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language',
             '@codemirror/search', '@codemirror/lint', '@codemirror/lang-javascript', '@codemirror/lang-python',
@@ -49,8 +53,9 @@ export default defineConfig({
     },
   },
   test: {
+    // node by default; UI tests opt into jsdom with a `@vitest-environment jsdom` docblock.
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     // Process CSS so `?raw` imports return the real stylesheet text (the generated apps embed it).
     css: true,
   },

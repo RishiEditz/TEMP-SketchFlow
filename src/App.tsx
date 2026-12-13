@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { LoadingScreen } from './components/Loading';
 import { lazyWithReload, setBeforeReload } from './lib/chunkReload';
 import { useApp } from './store/app';
-import { useRoute, navigate } from './lib/router';
+import { useRoute, navigate, navigateOnce } from './lib/router';
 import { Layout } from './components/Layout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { openModals } from './components/ui';
@@ -26,12 +26,14 @@ const SettingsPage = lazy(lazyWithReload(() => import('./pages/Settings')));
 const Feedback = lazy(lazyWithReload(() => import('./pages/Feedback')));
 const About = lazy(lazyWithReload(() => import('./pages/About')));
 const SiteBuilder = lazy(lazyWithReload(() => import('./pages/SiteBuilder')));
+const MLBuilder = lazy(lazyWithReload(() => import('./pages/MLBuilder')));
 
 const ROUTES: Record<string, React.ComponentType> = {
   '/': Dashboard,
   '/assistant': Assistant,
   '/new': NewProject,
   '/site': SiteBuilder,
+  '/ml': MLBuilder,
   '/projects': Projects,
   '/flow': FlowEditor,
   '/sketch': Sketch,
@@ -80,16 +82,28 @@ export default function App() {
     if (route.path !== '/') window.history.back();
     else void exitApp();
   }), [route.path]);
-  useEffect(() => { document.getElementById('main')?.scrollTo(0, 0); }, [route.path]);
+  // Scroll the content area to the top on navigation. `scrollTo` is missing in some embedded
+  // webviews (and in tests), so it is called defensively.
+  useEffect(() => {
+    const main = document.getElementById('main');
+    if (main && typeof main.scrollTo === 'function') main.scrollTo(0, 0);
+    else if (main) main.scrollTop = 0;
+  }, [route.path]);
 
-  if (!ready) return <Loading />;
+  // Deep link to a project page without an open project → send the user to the project list.
+  // This runs in an effect (never during render) and only once per target path, so it cannot
+  // loop, fire twice in StrictMode, or re-render the app repeatedly.
+  const needsProject = NEEDS_PROJECT.has(route.path);
+  const blocked = ready && needsProject && !current;
+  useEffect(() => {
+    if (!blocked) return;
+    const next = `/projects?next=${encodeURIComponent(route.path)}`;
+    const t = setTimeout(() => navigateOnce(next), 0);
+    return () => clearTimeout(t);
+  }, [blocked, route.path]);
+
+  if (!ready || blocked) return <Loading />;
   const Page = ROUTES[route.path] ?? NotFound;
-  const blocked = NEEDS_PROJECT.has(route.path) && !current;
-  if (blocked) {
-    // Deep link without an open project → ask the user to pick one.
-    setTimeout(() => navigate(`/projects?next=${encodeURIComponent(route.path)}`, true), 0);
-    return <Loading />;
-  }
   return (
     <Layout path={route.path}>
       <ErrorBoundary name="this page" resetKey={route.path}>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Bot, Code2, Download, FolderOpen, Home, Info, LifeBuoy, Menu, Moon, MonitorPlay, PanelLeftClose, PanelLeftOpen,
-  Plus, ScanLine, LayoutTemplate, Settings as SettingsIcon, Sun, Workflow, X, CheckCircle2, AlertCircle, Loader2, Circle,
+  Plus, ScanLine, LayoutTemplate, Settings as SettingsIcon, Sun, Workflow, X, CheckCircle2, AlertCircle, Loader2, Circle, Brain,
 } from 'lucide-react';
 import { useApp } from '../store/app';
 import { navigate } from '../lib/router';
@@ -19,6 +19,7 @@ export const NAV: NavItem[] = [
   { path: '/assistant', label: 'AI Assistant', icon: <Bot className="h-4 w-4" /> },
   { path: '/new', label: 'New Project', icon: <Plus className="h-4 w-4" /> },
   { path: '/site', label: 'Website & App Builder', icon: <LayoutTemplate className="h-4 w-4" /> },
+  { path: '/ml', label: 'Machine Learning', icon: <Brain className="h-4 w-4" /> },
   { path: '/projects', label: 'My Projects', icon: <FolderOpen className="h-4 w-4" /> },
   { path: '/flow', label: 'Flowchart Editor', icon: <Workflow className="h-4 w-4" />, needsProject: true },
   { path: '/sketch', label: 'Sketch2Code', icon: <ScanLine className="h-4 w-4" /> },

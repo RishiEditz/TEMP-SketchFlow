@@ -155,3 +155,34 @@ describe('in-app console runtime', () => {
     expect(() => new vm.Script(code)).not.toThrow();
   });
 });
+
+describe('preview dependency check', () => {
+  it('accepts plain files and React, and names anything the sandbox cannot install', async () => {
+    const { missingDependencies } = await import('../src/run/bundle');
+    const plain = { 'index.html': '<html></html>', 'src/main.js': "console.log('hi');" };
+    expect(missingDependencies(plain).previewable).toBe(true);
+
+    const react = {
+      'src/main.jsx': "import { createRoot } from 'react-dom/client';\nimport App from './App.jsx';\ncreateRoot(document.getElementById('root')).render(<App />);",
+      'src/App.jsx': "import { useState } from 'react';\nexport default function App() { const [n] = useState(0); return <p>{n}</p>; }",
+    };
+    const r = missingDependencies(react);
+    expect(r.packages).toEqual([]);
+    expect(r.previewable).toBe(true);
+
+    const withDeps = { 'src/main.js': "import axios from 'axios';\nimport { z } from 'zod';\nconsole.log(axios, z);" };
+    const d = missingDependencies(withDeps);
+    expect(d.packages).toEqual(['axios', 'zod']);
+    expect(d.previewable).toBe(false);
+    expect(d.message).toContain('axios, zod');
+    expect(d.message).toMatch(/npm install/);
+
+    // Every generated JavaScript / TypeScript project is actually previewable, with no warnings.
+    for (const stack of ['html', 'react', 'react-ts', 'javascript', 'typescript'] as StackId[]) {
+      const files = gen(stack).files;
+      const entry = Object.keys(files).find((f) => /\/(main|index)\.(jsx?|tsx?)$/.test(f));
+      const res = missingDependencies(files, entry);
+      expect(res.packages, `${stack} → ${res.packages.join(', ')}`).toEqual([]);
+    }
+  });
+});

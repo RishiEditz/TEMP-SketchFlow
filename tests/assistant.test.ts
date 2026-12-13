@@ -104,3 +104,44 @@ describe('app guide', () => {
     expect(plain).toMatch(/How SketchFlow works/);
   });
 });
+
+describe('clarifying questions (no model needed)', () => {
+  it('asks one question with one-tap answers when a request is too vague', async () => {
+    const { nextQuestion } = await import('../src/ai/clarify');
+    const app = nextQuestion('I want an app');
+    expect(app?.question).toBe('What should the app do?');
+    expect(app?.chips.length).toBeGreaterThanOrEqual(3);
+    const site = nextQuestion('build something for my shop');
+    expect(site?.question).toBe('What is the website for?');
+  });
+
+  it('moves on as answers arrive and then stops asking', async () => {
+    const { nextQuestion } = await import('../src/ai/clarify');
+    let said = 'I want an app';
+    const seen: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const q = nextQuestion(said);
+      if (!q) break;
+      seen.push(q.question);
+      said += `\n${q.chips[0]}`;
+    }
+    expect(new Set(seen).size).toBe(seen.length); // never asks the same thing twice
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.length).toBeLessThanOrEqual(4);
+    expect(nextQuestion(said)).toBeNull();
+  });
+
+  it('does not interrupt a request that is already specific', async () => {
+    const { nextQuestion } = await import('../src/ai/clarify');
+    expect(nextQuestion('A website for my bakery called Sweet Crumbs with a menu, gallery and contact page for my customers')).toBeNull();
+  });
+
+  it('recognises a question that is already being answered', async () => {
+    const { pendingAsk } = await import('../src/ai/clarify');
+    const ask = { question: 'Who will use it?', chips: ['Just me'], source: 'I want an app' };
+    const base = [{ id: 'a', role: 'assistant' as const, content: 'x', at: 1, ask }];
+    expect(pendingAsk(base)?.question).toBe('Who will use it?');
+    const answered = [...base, { id: 'b', role: 'user' as const, content: 'Just me', at: 2 }];
+    expect(pendingAsk(answered)).toBeNull();
+  });
+});

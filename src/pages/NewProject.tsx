@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LayoutTemplate, Workflow, Wand2 } from 'lucide-react';
+import { Brain, Code2, LayoutTemplate, PanelsTopLeft, Workflow, Wand2 } from 'lucide-react';
 import { isBusinessWebsite, wantsSiteOrApp } from '../engine/site/suggest';
 import { isPersonalSite } from '../engine/site/profile';
 import { SitePlanCard } from '../components/site/SitePlanCard';
@@ -52,6 +52,22 @@ export default function NewProject() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="New project" subtitle="Describe the software, or start from an empty flowchart." />
+      <Card className="mb-4 p-3">
+        <div className="mb-1.5 text-[13px] font-semibold">What should SketchFlow build at the end?</div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { id: 'code', title: 'Code', hint: 'Clean source code in 8 stacks (Python, JavaScript, TypeScript, React, Flask, Django, HTML).', icon: <Code2 className="h-4 w-4" />, go: () => setMode('flow') },
+            { id: 'website', title: 'Website', hint: 'Multi-page site with navigation, forms and lists — built page by page.', icon: <LayoutTemplate className="h-4 w-4" />, go: () => navigate('/site') },
+            { id: 'app', title: 'Application', hint: 'Screens and flows with working state, stored on the device.', icon: <PanelsTopLeft className="h-4 w-4" />, go: () => navigate('/site?new=1') },
+            { id: 'ml', title: 'Machine learning', hint: 'Digit recognition, image/text classification, chatbot, prediction, analysis.', icon: <Brain className="h-4 w-4" />, go: () => navigate('/ml') },
+          ].map((m) => (
+            <button key={m.id} type="button" onClick={m.go} className="rounded-lg border border-neutral-200 p-2.5 text-left text-[12px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold">{m.icon}{m.title}</div>
+              <div className="mt-0.5 text-neutral-500">{m.hint}</div>
+            </button>
+          ))}
+        </div>
+      </Card>
       <Tabs className="mb-4" value={mode} onChange={setMode} items={[{ id: 'describe', label: 'Describe it', icon: <Wand2 className="h-3.5 w-3.5" /> }, { id: 'flow', label: 'Start from a flowchart', icon: <Workflow className="h-3.5 w-3.5" /> }]} />
       {mode === 'describe' ? (
         <div className="space-y-4">

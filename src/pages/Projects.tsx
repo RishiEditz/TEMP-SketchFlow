@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
-import { Copy, FileUp, FolderOpen, MoreHorizontal, Pencil, Plus, Search, Trash2, Download } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Clock, Copy, FileUp, FolderOpen, MoreHorizontal, Pencil, Plus, RotateCcw, Search, ShieldCheck, Trash2, Download } from 'lucide-react';
 import { useApp } from '../store/app';
+import type { BackupEntry } from '../store/app';
 import { navigate, useRoute } from '../lib/router';
 import { Badge, Button, Card, Callout, EmptyState, Input, Modal, PageHeader, Select } from '../components/ui';
 import { STACKS } from '../engine/stacks';
@@ -27,6 +28,20 @@ export default function Projects() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [rename, setRename] = useState<{ id: string; name: string; description: string } | null>(null);
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [confirmRestore, setConfirmRestore] = useState<BackupEntry | null>(null);
+  const listBackups = useApp((s) => s.listBackups);
+  const restoreBackup = useApp((s) => s.restoreBackup);
+  const deleteBackup = useApp((s) => s.deleteBackup);
+
+  // Automatic backups (made before risky operations) are listed per device.
+  useEffect(() => { void listBackups().then(setBackups); }, [listBackups, projects.length]);
+
+  const doBackupNow = async () => {
+    if (!current) return;
+    const id = await useApp.getState().backupCurrent('manual');
+    if (id) { toast({ kind: 'success', text: 'Backup saved on this device.' }); setBackups(await listBackups()); }
+  };
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -42,6 +57,8 @@ export default function Projects() {
     try {
       const f = await pickFile('.json,application/json', 25 * 1024 * 1024);
       if (!f) return;
+      // Keep the current project safe before an import takes over the workspace.
+      await useApp.getState().backupCurrent('before import');
       const p = await importProjectObject(unwrapProjectJson(JSON.parse(await f.text())));
       toast({ kind: 'success', text: `Imported “${p.name}”.` });
     } catch (e) {
@@ -108,6 +125,7 @@ export default function Projects() {
                     { label: 'Rename / describe', icon: <Pencil className="h-3.5 w-3.5" />, run: () => setRename({ id: p.id, name: p.name, description: p.description }) },
                     { label: 'Duplicate', icon: <Copy className="h-3.5 w-3.5" />, run: () => void duplicateProject(p.id).then(() => toast({ kind: 'success', text: 'Project duplicated.' })) },
                     { label: 'Export project file', icon: <Download className="h-3.5 w-3.5" />, run: () => void exportOne(p.id) },
+                    { label: 'Back up now', icon: <ShieldCheck className="h-3.5 w-3.5" />, run: () => void openProject(p.id).then((ok) => { if (ok) void doBackupNow(); }) },
                     { label: 'Delete', icon: <Trash2 className="h-3.5 w-3.5" />, run: () => setConfirmDelete(p.id), danger: true },
                   ].map((a) => (
                     <button key={a.label} onClick={() => { setMenu(null); a.run(); }} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800 ${a.danger ? 'text-red-600' : ''}`}>{a.icon}{a.label}</button>
@@ -128,6 +146,45 @@ export default function Projects() {
           ))}
         </div>
       )}
+
+      <Card className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold">Backups</h2>
+            <p className="text-[13px] text-neutral-500">Automatic copies made before generating, importing or restoring, plus manual backups. Kept on this device (newest 10 per project).</p>
+          </div>
+          <Button size="sm" icon={<ShieldCheck className="h-4 w-4" />} disabled={!current} onClick={() => void doBackupNow()}>Back up “{current?.name.slice(0, 20) ?? 'current project'}”</Button>
+        </div>
+        {backups.length === 0 ? (
+          <p className="px-4 py-4 text-[13px] text-neutral-500">No backups yet. Open a project and back it up, or export a project file.</p>
+        ) : (
+          <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {backups.slice(0, 12).map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-[13px]">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                <span className="min-w-0 flex-1 truncate font-medium">{b.name}</span>
+                <Badge>{b.why}</Badge>
+                <span className="text-neutral-500">{b.files} files · {b.nodes} nodes · {timeAgo(b.at)}</span>
+                <Button size="sm" variant="ghost" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => setConfirmRestore(b)}>Restore</Button>
+                <Button size="sm" variant="ghost" onClick={() => void deleteBackup(b.id).then(async () => setBackups(await listBackups()))} aria-label={`Delete backup of ${b.name}`}>Delete</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Modal open={!!confirmRestore} onClose={() => setConfirmRestore(null)} title="Restore this backup?" footer={<>
+        <Button onClick={() => setConfirmRestore(null)}>Cancel</Button>
+        <Button variant="primary" onClick={async () => {
+          const b = confirmRestore!;
+          setConfirmRestore(null);
+          const p = await restoreBackup(b.id);
+          if (p) { toast({ kind: 'success', text: `Restored “${p.name}” as a new project.` }); setBackups(await listBackups()); }
+          else toast({ kind: 'error', text: 'That backup could not be read.' });
+        }}>Restore as a new project</Button>
+      </>}>
+        <p className="text-sm">The restore is added as a separate project (“{confirmRestore?.name} (restored)”), so your current project is not touched.</p>
+      </Modal>
 
       <Modal open={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Delete project?" footer={<>
         <Button onClick={() => setConfirmDelete(null)}>Cancel</Button>
