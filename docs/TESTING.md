@@ -163,5 +163,19 @@ CDN is blocked), so anything visual was not re-checked by hand. What *was* run i
 - Verified with `vite preview` (production build): `/`, `/sw.js`, `/preview.html` and the emitted
   chunks all return 200, so the worker is actually published by the build.
 
+## Round 10 — accessibility, performance, offline install, ML templates
+
+- `axe-core` audits three screens (app shell, Machine Learning mode, flowchart editor) against the
+  real DOM: **no serious or critical violations**. Colour contrast is excluded because jsdom does not
+  lay out or paint; a sanity check confirmed the audit does flag unnamed buttons and images without
+  `alt`, so a pass means something.
+- Performance budgets: eight stacks + a full website + an ML project generate within a generous
+  limit, and saving/opening a 200-file project stays fast (measured in this container: 8 stacks
+  ≈ 40 ms, site ≈ 2 ms, ML ≈ 16 ms, 200-file save ≈ 2 ms).
+- The web app is installable: manifest checked field by field, icons verified to exist, and
+  `vite preview` confirms the file is published.
+- Nine ML templates verified to name an existing model for their task and to generate a project with
+  an honest README.
+
 Not verified in this round: any screenshot, real touch input on Android, a packaged Windows build,
 OCR accuracy on real photos, and the local WebLLM models.
