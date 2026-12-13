@@ -184,3 +184,38 @@ describe('every page renders without crashing', () => {
     });
   }
 });
+
+describe('accessibility (axe-core, real DOM)', () => {
+  beforeEach(async () => { await useApp.getState().init(); });
+  afterEach(() => cleanup());
+
+  const audit = async (label: string) => {
+    const axe = await import('axe-core');
+    // Only contrast (needs real layout/painting) is excluded; everything else must pass.
+    const res = await axe.default.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+    const serious = res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+    const detail = serious.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`).join('; ');
+    expect(serious, `${label} → ${detail}`).toEqual([]);
+  };
+
+  it('the dashboard/navigation shell has no serious violations', async () => {
+    window.location.hash = '#/projects';
+    const { default: App } = await import('../src/App');
+    render(<App />);
+    await waitFor(() => expect(document.querySelector('main')).toBeTruthy());
+    await audit('app shell');
+  });
+
+  it('the Machine Learning mode has no serious violations', async () => {
+    const { default: MLBuilder } = await import('../src/pages/MLBuilder');
+    render(<MLBuilder />);
+    await audit('ML mode');
+  });
+
+  it('the flowchart editor has no serious violations', async () => {
+    await useApp.getState().createProject({ name: 'A11y flow', stack: 'python' });
+    const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+    render(<FlowEditor />);
+    await audit('flow editor');
+  });
+});

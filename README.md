@@ -132,7 +132,7 @@ Desktop security:
 
 ## Tests
 
-`npm test` runs Vitest (227 tests: 226 run, plus 1 Django test that is skipped when Django isn't installed) and `npm run check` runs typecheck + lint + tests:
+`npm test` runs Vitest (232 tests: 231 run, plus 1 Django test that is skipped when Django isn't installed) and `npm run check` runs typecheck + lint + tests:
 
 - Engine: IR, expressions, NL→flowchart, validation and layout.
 - Generators: all 8 stacks produce complete projects, every JS/TS/JSX/JSON file parses, and all Python files `py_compile`. The generated Django app passes create/edit/delete through the test client. The generated Python CLI runs with piped input; the JS and TS CLIs run inside the in-app console runtime (add a record, save it); and the React bundle builds for the preview.
@@ -143,6 +143,8 @@ Desktop security:
 - Project import sanitisation and IndexedDB persistence.
 - Website builder: page/button/look parsing, generated sites in all three code types, and the flowchart editing operations (link pages, re-target an arrow, drop to create a linked page, delete a page and its buttons, action buttons, start arrow, tidy layout, positions surviving save/load).
 - Machine learning (16): the shipped digit weights really classify unseen samples (>85 % required; measured 98.7 %), an empty canvas returns a flat distribution instead of a confident guess, base64 weights decode losslessly, sentiment handles negation/neutral text, the text classifier is deterministic, retrieval refuses unmatched questions, and **all nine generated ML projects parse and pass the tests shipped inside them** (`node --check` + `node --test`).
+- Accessibility (3): **axe-core** runs against the real DOM of the app shell, the Machine Learning mode and the flowchart editor; no serious or critical violation is allowed (colour contrast is excluded because a DOM without layout cannot be measured). A sanity check confirmed the audit really does flag missing button names and image `alt` text.
+- Performance (2): generating all eight stacks, a full multi-page website and an ML project stays within a generous budget, and saving/opening a 200-file project does not stall.
 - Debugging (6): twelve real runtime errors (Python and JavaScript) are each explained with a concrete fix and the offending value quoted; unrecognised messages say so instead of guessing; the assistant's no-model planner is deterministic and refuses to invent a flowchart for an idea; the flowchart text hint distinguishes “ready”, “needs detail” and “needs steps”.
 - Offline (4): the service worker really installs, caches, survives a reload with no network, and leaves other origins alone.
 - Reliability (15): save ordering (older writes cannot land last), the saved indicator only clears for the revision that was written, pending saves finish before switching or deleting, no-op updates create no revision, autosave, quota-error detection, backup/list/restore, import rejection of non-projects, damaged-record detection and ZIP path safety, a new website project being saved complete (plan + flowchart + build) in one go, and app-vs-website detection from the idea.

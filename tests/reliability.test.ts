@@ -186,3 +186,51 @@ describe('a new website project is usable immediately', () => {
     expect(planFromIdea('a dashboard to manage inventory and users').kind).toBe('app');
   });
 });
+
+describe('low-end performance budget (fail loudly if generation gets slow)', () => {
+  it('builds every stack, a full website and an ML project quickly', async () => {
+    const { generateProject } = await import('../src/engine/codegen');
+    const { analyse, buildRequirements } = await import('../src/engine/requirements');
+    const { textToWorkflow } = await import('../src/engine/nlToFlow');
+    const { planFromIdea } = await import('../src/engine/site/suggest');
+    const { htmlSiteFiles } = await import('../src/engine/site/genHtml');
+    const { generateMLProject } = await import('../src/engine/ml/gen');
+    const a = analyse('A student management website with email notifications and reports');
+    const workflow = textToWorkflow('Read marks (number). If marks >= 40, Display "Pass". Otherwise, Display "Fail".').workflow;
+    const started = performance.now();
+    for (const stack of ['html', 'react', 'react-ts', 'javascript', 'typescript', 'python', 'flask', 'django'] as const) {
+      generateProject({ title: 'Student Manager', summary: 'Manage students.', requirements: buildRequirements(a, { stack }), workflow });
+    }
+    const stackMs = performance.now() - started;
+    const plan = planFromIdea('A website for a bakery with menu, gallery, pricing, faq, contact and about pages');
+    let t = performance.now();
+    const site = htmlSiteFiles(plan);
+    const siteMs = performance.now() - t;
+    t = performance.now();
+    const ml = generateMLProject({ task: 'digit-classification', modelId: 'glyph-digits', title: 'Digit' });
+    const mlMs = performance.now() - t;
+    // Generous limits: they catch an accidental quadratic/exponential regression, not machine speed.
+    expect(stackMs, `8 stacks took ${stackMs.toFixed(0)} ms`).toBeLessThan(4000);
+    expect(siteMs, `site took ${siteMs.toFixed(0)} ms`).toBeLessThan(1500);
+    expect(mlMs, `ML took ${mlMs.toFixed(0)} ms`).toBeLessThan(3000);
+    expect(Object.keys(site).length).toBeGreaterThanOrEqual(3);
+    expect(Object.values(ml.files).reduce((s, v) => s + v.length, 0)).toBeGreaterThan(100_000);
+  });
+
+  it('saves and re-opens a project with hundreds of files without stalling', async () => {
+    await useApp.getState().init();
+    const p = await useApp.getState().createProject({ name: 'Large project', stack: 'python' });
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 200; i++) files[`src/file${i}.js`] = '// '.padEnd(40, 'x') + '\n'.repeat(60);
+    useApp.getState().updateProject({ files });
+    const t = performance.now();
+    await useApp.getState().saveNow();
+    const saveMs = performance.now() - t;
+    const t2 = performance.now();
+    expect(await useApp.getState().openProject(p.id)).toBe(true);
+    const openMs = performance.now() - t2;
+    expect(saveMs, `save took ${saveMs.toFixed(0)} ms`).toBeLessThan(2000);
+    expect(openMs, `open took ${openMs.toFixed(0)} ms`).toBeLessThan(2000);
+    expect(Object.keys(useApp.getState().current!.files).length).toBe(200);
+  });
+});
