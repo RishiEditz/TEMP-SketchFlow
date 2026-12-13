@@ -1,6 +1,7 @@
 // Cross-page project actions (code generation, project creation from analysis, exports).
 import JSZip from 'jszip';
 import { generateApp } from '../engine/blueprints';
+import { generateMLProject } from '../engine/ml/gen';
 import { generateSite, SitePlanInvalidError } from '../engine/site/generate';
 import { useApp } from '../store/app';
 import { generateProject, WorkflowInvalidError } from '../engine/codegen';
@@ -9,7 +10,7 @@ import type { Project } from './types';
 import { workflowToSvg } from '../engine/svgExport';
 import { track } from '../evolve/stats';
 import { slugify } from '../engine/codegen/shared';
-import { errorMessage } from './utils';
+import { errorMessage, safePath } from './utils';
 import { BRAND } from '../config/branding';
 
 export type GenerateOutcome =
@@ -22,10 +23,14 @@ export type GenerateOutcome =
 export function generateForCurrent(): GenerateOutcome {
   const { current, updateProject } = useApp.getState();
   if (!current) return { ok: false, kind: 'error', message: 'No project is open.' };
+  // Keep a copy before replacing files, so a regeneration can always be undone from My Projects.
+  if (Object.keys(current.files).length > 0 || current.workflow.nodes.length > 0) void useApp.getState().backupCurrent('before generate');
   const t0 = performance.now();
   try {
     const result = current.app
       ? { ...generateApp(current.app, current.stack, current.name), workflowIncluded: false }
+      : current.ml
+      ? { ...generateMLProject({ ...current.ml, title: current.name }), workflowIncluded: false }
       : current.site
       ? { ...generateSite(current.site, current.stack), workflowIncluded: false }
       : generateProject({ title: current.name, summary: current.description, requirements: { ...current.requirements, stack: current.stack, title: current.name }, workflow: current.workflow });
@@ -43,14 +48,30 @@ export function generateForCurrent(): GenerateOutcome {
   }
 }
 
+/**
+ * Builds the downloadable ZIP. Only safe relative paths are written (no absolute paths, no `..`),
+ * so an imported or hand-edited project can never place files outside the extracted folder.
+ * The folder contains everything the project needs to run on its own.
+ */
 export async function buildZip(p: Project): Promise<Blob> {
   const zip = new JSZip();
   const root = zip.folder(slugify(p.name) || 'project')!;
-  for (const [path, content] of Object.entries(p.files)) root.file(path, content);
+  let written = 0;
+  for (const [path, content] of Object.entries(p.files)) {
+    const safe = safePath(path);
+    if (!safe) continue;
+    root.file(safe, content);
+    written++;
+  }
+  if (written === 0) {
+    root.file('README.md', `# ${p.name}\n\nThis project has no generated files yet. Open SketchFlow and press “Generate code”.\n`);
+  }
   if (!p.files['docs/workflow.json'] && p.workflow.nodes.length) {
     root.file('docs/workflow.json', JSON.stringify(p.workflow, null, 2));
     root.file('docs/workflow.svg', workflowToSvg(p.workflow, p.name));
   }
+  // Machine-readable project file so the ZIP can be imported back into SketchFlow.
+  root.file('sketchflow-project.json', projectBackupJson(p));
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }
 

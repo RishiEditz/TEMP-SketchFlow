@@ -97,6 +97,43 @@ export function planFlow(text: string): FlowPlan {
   return { kind: 'idea' };
 }
 
+export interface TextHint { kind: 'ready' | 'needs-steps' | 'needs-detail' | 'empty'; message: string; example?: string }
+
+/**
+ * Explains what is missing from a description before drawing, so the user gets a specific next
+ * step instead of a generic error. Used by the flowchart editor's "From text" panel.
+ */
+export function describeInput(text: string): TextHint {
+  const t = text.trim();
+  if (!t) return { kind: 'empty', message: 'Describe the process first — one step per line works best.' };
+  const plan = planFlow(t);
+  if (plan.kind === 'recipe') {
+    return { kind: 'ready', message: `This matches the built-in “${plan.recipe.title}” recipe. Its steps will be filled in and stay editable.` };
+  }
+  if (plan.kind === 'steps') {
+    const missing: string[] = [];
+    if (!plan.result.workflow.nodes.some((n) => n.kind === 'input' || n.kind === 'output')) missing.push('no input or output step');
+    if (missing.length) {
+      return {
+        kind: 'needs-detail',
+        message: `Steps were recognised, but there is ${missing.join(' and ')} — the program would have nothing to show. Add lines like “Read the price” and “Display the result”.`,
+        example: 'Read the price\nIf price > 100\n  Display "Expensive"\nOtherwise\n  Display "Cheap"',
+      };
+    }
+    if (plan.result.warnings.length) return { kind: 'needs-detail', message: plan.result.warnings[0], example: 'Read age\nIf age >= 18\n  Display "Adult"\nOtherwise\n  Display "Minor"' };
+    return { kind: 'ready', message: `${plan.result.steps} step${plan.result.steps > 1 ? 's' : ''} ready to draw.` };
+  }
+  // It reads like an idea, not steps: ask for the missing logic with a concrete example.
+  const hasCondition = /\b(if|when|unless|otherwise|else|while|until|repeat|for each)\b/i.test(t);
+  return {
+    kind: 'needs-steps',
+    message: hasCondition
+      ? 'This reads like a description of the app rather than its steps. Write what happens first, then what is checked, then what is shown.'
+      : 'This reads like an app idea. A flowchart needs the actual steps: what is read, calculated, decided and displayed.',
+    example: 'Read the price\nIf price > 100\n  Display "Discount"\nOtherwise\n  Display "No discount"',
+  };
+}
+
 function fromRecipe(recipe: Recipe): FlowPlan {
   return { kind: 'recipe', recipe, result: textToWorkflow(recipe.steps) };
 }

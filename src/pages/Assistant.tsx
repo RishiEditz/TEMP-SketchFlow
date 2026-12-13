@@ -64,7 +64,12 @@ export default function Assistant() {
     const t = setTimeout(() => { void saveChat(chatId, messages).catch(() => {}); }, 400);
     return () => clearTimeout(t);
   }, [messages, chatId]);
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [messages]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight });
+    else el.scrollTop = el.scrollHeight;
+  }, [messages]);
   useEffect(() => { if (ai.status === 'ready') setShowModel(false); }, [ai.status]);
   // First time a model finishes loading on this device: show newcomers around.
   useEffect(() => {

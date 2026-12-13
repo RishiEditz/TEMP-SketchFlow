@@ -28,6 +28,8 @@ export default function ExportPage() {
   const run = async (label: string, fn: () => Promise<{ ok: boolean; message: string }>) => {
     setBusy(label);
     try {
+      // Finish any pending save first: the exported copy must be exactly what is on screen.
+      await useApp.getState().whenSaved();
       const r = await fn();
       toast({ kind: r.ok ? 'success' : 'error', text: r.message });
       if (r.ok) track('feature', `export.${label}`);
