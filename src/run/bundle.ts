@@ -42,7 +42,9 @@ export interface MissingDependencies { packages: string[]; previewable: boolean;
  */
 export function missingDependencies(files: Record<string, string>, entry?: string): MissingDependencies {
   const entryPath = entry ?? Object.keys(files).find((f) => /\.(m?jsx?|tsx?)$/.test(f)) ?? '';
-  if (!entryPath) return { packages: [], previewable: false, message: '' };
+  // No JS entry at all = a static site: there are no imports to resolve, so
+  // nothing can be missing and the preview is not blocked.
+  if (!entryPath) return { packages: [], previewable: true, message: '' };
   const roots = reachable(files, entryPath);
   const found = new Set<string>();
   for (const path of roots) {

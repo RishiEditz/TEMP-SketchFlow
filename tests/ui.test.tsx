@@ -4,10 +4,27 @@
 //  • the app recovers from a crashed page via the error boundary;
 //  • router navigation does not re-render when the location has not changed.
 import 'fake-indexeddb/auto';
-import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useApp } from '../src/store/app';
 import { resetNavigationGuards } from '../src/lib/router';
+
+// The Sketch2Code page talks to the real file picker and the OpenCV/Tesseract pipeline;
+// neither exists in jsdom, so only those two modules are mocked — everything else
+// (consent gate, correction view, store writes, navigation) stays real.
+vi.mock('../src/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/platform')>()),
+  pickFile: vi.fn(),
+}));
+vi.mock('../src/sketch/recognize', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/sketch/recognize')>()),
+  recognise: vi.fn(),
+  imageToCanvas: vi.fn(),
+}));
+import { pickFile } from '../src/platform';
+import { recognise, imageToCanvas, RecognitionCancelled } from '../src/sketch/recognize';
+import type { Recognition } from '../src/sketch/recognize';
+import SketchPage from '../src/pages/Sketch';
 
 // jsdom has no ResizeObserver (React Flow and the editors use it); a no-op stub is enough to mount.
 if (!('ResizeObserver' in globalThis)) {
@@ -71,7 +88,10 @@ describe('error boundary recovery', () => {
 // The generated digit app is executed for real in jsdom: canvas → preprocess28 → classifyGlyph
 // → DOM output. This is the whole pipeline a user exercises in the browser.
 describe('generated ML application (digit recognition)', () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    document.body.innerHTML = ''; // this test writes into body directly; cleanup() cannot see it
+  });
 
   it('draws a known digit and shows the right prediction', async () => {
     const { generateMLProject } = await import('../src/engine/ml/gen');
@@ -246,5 +266,163 @@ describe('the assistant asks before it guesses', () => {
     await waitFor(() => expect(view.container.textContent).toMatch(/Got it —/));
     expect(view.container.textContent).toMatch(/Make a flowchart/);
     expect(view.container.textContent).not.toMatch(/Create Habit Tracker|Create Expense Tracker/);
+  });
+});
+
+
+describe('Sketch2Code: consent → recognise → correct → create', () => {
+  beforeAll(() => {
+    // jsdom implements neither Blob URL helper the page uses for the preview <img>.
+    const u = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+    u.createObjectURL ??= () => 'blob:sketch-test';
+    u.revokeObjectURL ??= () => {};
+  });
+
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/sketch';
+    await useApp.getState().init();
+    useApp.setState({ current: null, ready: true });
+    vi.mocked(pickFile).mockReset();
+    vi.mocked(recognise).mockReset();
+    vi.mocked(imageToCanvas).mockReset();
+  });
+  afterEach(() => cleanup());
+
+  const mockImage = () => {
+    vi.mocked(pickFile).mockResolvedValue(new File(['fake-png'], 'sketch.png', { type: 'image/png' }));
+    vi.mocked(imageToCanvas).mockResolvedValue(document.createElement('canvas'));
+  };
+
+  const pickAndChooseImage = async () => {
+    mockImage();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Choose image/ })); });
+    await screen.findByRole('button', { name: /Recognise/ });
+  };
+
+  const MOCK_RECOGNITION: Recognition = {
+    mode: 'shapes',
+    nodes: [
+      { id: 'n1', kind: 'start', label: 'Start', box: { x: 10, y: 10, w: 80, h: 40 }, confidence: 0.9 },
+      { id: 'n2', kind: 'process', label: 'Do work', box: { x: 10, y: 80, w: 80, h: 40 }, confidence: 0.9 },
+      { id: 'n3', kind: 'end', label: 'End', box: { x: 10, y: 150, w: 80, h: 40 }, confidence: 0.9 },
+    ],
+    edges: [
+      { id: 'e1', source: 'n1', target: 'n2' },
+      { id: 'e2', source: 'n2', target: 'n3' },
+    ],
+    width: 300,
+    height: 220,
+    notes: ['Two boxes overlapped; check the second connection.'],
+    rawText: 'Start\nDo work\nEnd',
+  };
+
+  it('gates on device-local consent, then recognises, corrects and creates the flowchart', async () => {
+    useApp.getState().setSettings({ ocrConsent: false });
+    const view = render(<SketchPage />);
+
+    // 1. Nothing runs before the user agrees the engines may be downloaded.
+    expect(screen.getByText(/Your image stays on this device/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Choose image/ })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Allow and continue' })); });
+    expect(useApp.getState().settings.ocrConsent).toBe(true);
+
+    // 2. Choose a real (mocked-picked) image and run recognition.
+    await pickAndChooseImage();
+    vi.mocked(recognise).mockResolvedValue(MOCK_RECOGNITION);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Recognise/ })); });
+
+    // 3. The correction view shows what was found, including the engine's own warning.
+    await screen.findByText('Check and correct');
+    expect(screen.getByText(/3 shapes, 2 connections recognised/)).toBeTruthy();
+    expect(screen.getByText(/Two boxes overlapped/)).toBeTruthy();
+
+    // 4. The user corrects a mis-read label before anything is created.
+    const labels = screen.getAllByLabelText('Text') as HTMLInputElement[];
+    expect(labels).toHaveLength(3);
+    await act(async () => { fireEvent.change(labels[1], { target: { value: 'Do the real work' } }); });
+
+    // 5. Create → a new project holds the workflow and the editor opens on it.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create flowchart/ })); });
+    await waitFor(() => expect(window.location.hash).toBe('#/flow'));
+    const cur = useApp.getState().current!;
+    expect(cur.name).toBe('Scanned flowchart');
+    expect(cur.stack).toBe('python');
+    expect(cur.workflow.nodes).toHaveLength(3);
+    expect(cur.workflow.nodes[1].label).toBe('Do the real work');
+    expect(cur.workflow.edges).toHaveLength(2);
+    expect(view.container.querySelector('img[alt="Uploaded flowchart sketch"]')).toBeTruthy();
+  });
+
+  it('cancel stops a running recognition and keeps the image on screen', async () => {
+    useApp.getState().setSettings({ ocrConsent: true });
+    render(<SketchPage />);
+    await pickAndChooseImage();
+
+    // Recognition that only ends when the AbortController fires — like a real OCR run.
+    vi.mocked(recognise).mockImplementation(
+      (_canvas: HTMLCanvasElement, opts: { signal?: AbortSignal }) =>
+        new Promise<Recognition>((_resolve, reject) => {
+          opts.signal?.addEventListener('abort', () => reject(new RecognitionCancelled()));
+        }),
+    );
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Recognise/ })); });
+    const cancelBtn = await screen.findByRole('button', { name: 'Cancel' });
+    await act(async () => { fireEvent.click(cancelBtn); });
+
+    expect(useApp.getState().toasts.some((t) => t.text.includes('Recognition cancelled. The image is still here.'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByAltText('Uploaded flowchart sketch')).toBeTruthy();
+    expect(window.location.hash).toBe('#/sketch'); // nothing was created
+    expect(useApp.getState().current).toBeNull();
+  });
+});
+
+describe('flowchart editor: add, persist, undo/redo, delete', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/flow';
+    await useApp.getState().init();
+    await useApp.getState().createProject({ name: 'Flow interactions', stack: 'python' });
+  });
+  afterEach(() => cleanup());
+
+  const wf = () => useApp.getState().current!.workflow;
+
+  it('toolbar adds nodes (with auto-connect), every change lands in the project, and delete/undo/redo walk it back', async () => {
+    const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+    render(<FlowEditor />);
+
+    // Add Start from the toolbar → the project itself holds it (updateProject persistence).
+    await act(async () => { fireEvent.click(screen.getByTitle(/^Start:/)); });
+    expect(wf().nodes).toHaveLength(1);
+    expect(wf().nodes[0].kind).toBe('start');
+    expect(wf().nodes[0].label).toBe('Start');
+
+    // Add Process while Start is selected → auto-connected edge.
+    await act(async () => { fireEvent.click(screen.getByTitle(/^Process:/)); });
+    expect(wf().nodes).toHaveLength(2);
+    expect(wf().edges).toHaveLength(1);
+    expect(wf().edges[0].source).toBe(wf().nodes[0].id);
+    expect(wf().edges[0].target).toBe(wf().nodes[1].id);
+
+    // Process is the live selection from addNode → delete removes it and its edge.
+    const del = screen.getByRole('button', { name: 'Delete selected' }) as HTMLButtonElement;
+    expect(del.disabled).toBe(false);
+    await act(async () => { fireEvent.click(del); });
+    expect(wf().nodes).toHaveLength(1);
+    expect(wf().edges).toHaveLength(0);
+    expect(wf().nodes[0].kind).toBe('start');
+
+    // The delete is one undo step: it walks back to both nodes and the edge…
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Undo' })); });
+    expect(wf().nodes).toHaveLength(2);
+    expect(wf().edges).toHaveLength(1);
+
+    // …and redo re-applies it, all of it persisted into the project each time.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Redo' })); });
+    expect(wf().nodes).toHaveLength(1);
+    expect(wf().edges).toHaveLength(0);
+    expect(useApp.getState().current!.workflow.nodes).toHaveLength(1);
   });
 });
