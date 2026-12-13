@@ -12,6 +12,7 @@ import { hasMeaningfulWorkflow } from '../engine/codegen';
 import { Badge, Button, Callout, EmptyState, Input, Modal, Select, Tabs, Textarea } from '../components/ui';
 import { SavedDataView, savedCount, savedGroups } from '../components/site/SavedData';
 import { cx, errorMessage, uid } from '../lib/utils';
+import { diagnoseError } from '../run/diagnose';
 import { kvGet, kvSet } from '../lib/db';
 import { navigate } from '../lib/router';
 import { track } from '../evolve/stats';
@@ -160,6 +161,7 @@ function ConsoleRunner({ lang }: { lang: 'js' | 'py' }) {
   const entries = useMemo(() => pickEntries(project.files, lang), [project.files, lang]);
   const [entry, setEntry] = useState(entries[0] ?? '');
   const [lines, setLines] = useState<Line[]>([]);
+  const [diagnosis, setDiagnosis] = useState<{ title: string; why: string; fix: string } | null>(null);
   const [running, setRunning] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [status, setStatus] = useState('');
@@ -178,12 +180,16 @@ function ConsoleRunner({ lang }: { lang: 'js' | 'py' }) {
   useEffect(() => { outRef.current?.scrollTo({ top: outRef.current.scrollHeight }); }, [lines]);
   useEffect(() => () => { handle.current?.stop(); pyStop.current?.(); }, []);
 
-  const push = (kind: Line['kind'], text: string) => setLines((l) => {
+  const push = (kind: Line['kind'], text: string) => {
+    // Explain the first real error of this run once, so the log stays readable.
+    if (kind === 'err') setDiagnosis((d) => d ?? diagnoseError(text, ''));
+    setLines((l) => {
     if (!text) return l;
     const last = l[l.length - 1];
     if (last && last.kind === kind && kind !== 'in' && !last.text.endsWith('\n')) return [...l.slice(0, -1), { kind, text: last.text + text }];
     return [...l.slice(-2000), { kind, text }];
-  });
+    });
+  };
 
   const finish = (code: number, reason?: string) => {
     setRunning(false);
@@ -220,6 +226,7 @@ function ConsoleRunner({ lang }: { lang: 'js' | 'py' }) {
     handle.current?.stop();
     pyStop.current?.();
     setLines([{ kind: 'info', text: `$ ${lang === 'py' ? 'python' : 'node'} ${entry}\n` }]);
+    setDiagnosis(null);
     setOutFiles({});
     track('feature', `run.${lang}`);
     if (lang === 'py') {
@@ -272,12 +279,20 @@ function ConsoleRunner({ lang }: { lang: 'js' | 'py' }) {
         </Select>
         <Button size="sm" variant="primary" icon={<Play className="h-4 w-4" />} onClick={start} disabled={running && !waiting && lang === 'py'}>{running || waiting ? 'Restart' : 'Run'}</Button>
         <Button size="sm" variant="ghost" icon={<Square className="h-4 w-4" />} onClick={stop} disabled={!running && !waiting}>Stop</Button>
-        <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => setLines([])}>Clear</Button>
+        <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => { setLines([]); setDiagnosis(null); }}>Clear</Button>
         <span className="text-[12px] text-neutral-500">{status || (running && !waiting ? 'Running…' : waiting ? 'Waiting for input' : '')}</span>
       </div>
       {isWebPython && <div className="shrink-0 px-3 pt-2"><Callout tone="info">Flask and Django web servers cannot run inside the browser. Here you can run the workflow module and other command-line scripts. Run the full web app locally with the commands in README.md.</Callout></div>}
       {lang === 'py' && <p className="shrink-0 px-3 pt-2 text-[12px] text-neutral-500">Python runs locally via Pyodide (downloaded on first use, ~10 MB). Input is replayed: after each line you type, the program re-runs from the start with all your inputs and only new output is shown.</p>}
       {running && !waiting && /load|download|start|prepar/i.test(status) && <WaitCompanion className="shrink-0 px-3 pt-2" />}
+      {diagnosis && (
+        <div className="mx-2 mt-2 shrink-0">
+          <Callout tone="warning" title={diagnosis.title}>
+            <p>{diagnosis.why}</p>
+            <p className="mt-1"><strong>Fix:</strong> {diagnosis.fix}</p>
+          </Callout>
+        </div>
+      )}
       <div ref={outRef} className="thin-scroll m-2 min-h-0 flex-1 overflow-y-auto rounded-lg bg-neutral-950 p-3 font-mono text-[13px] leading-relaxed text-neutral-100" onClick={() => inputRef.current?.focus()}>
         {lines.map((l, i) => <span key={i} className={cx('whitespace-pre-wrap break-words', l.kind === 'err' && 'text-red-400', l.kind === 'in' && 'text-neutral-400', l.kind === 'info' && 'text-neutral-500')}>{l.text}</span>)}
         {(running || waiting) && <span className="animate-pulse">▌</span>}
