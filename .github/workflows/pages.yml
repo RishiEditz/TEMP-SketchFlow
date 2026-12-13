@@ -28,5 +28,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: '${{ steps.deployment.outputs.page_url }}' }
     steps:
+      # Forks ship with Pages switched off; the workflow's own token carries
+      # pages: write (above), so it can turn the site on before deploying.
+      - name: Ensure GitHub Pages is enabled
+        env: { GH_TOKEN: '{{ github.token }}' }
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then
+            echo "GitHub Pages is already enabled."
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+          fi
       - id: deployment
         uses: actions/deploy-pages@v4
