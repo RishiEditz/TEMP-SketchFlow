@@ -1,0 +1,26 @@
+    <section class="panel">
+      <form class="row search" id="search" autocomplete="off">
+        <input id="city" type="search" placeholder="Search a city — e.g. Hyderabad" aria-label="City" required>
+        <button class="btn" type="submit">Search</button>
+      </form>
+      <div class="row spread tools">
+        <button class="btn ghost" type="button" id="locate">📍 My location</button>
+        <div class="seg" role="group" aria-label="Units">
+          <button type="button" data-unit="c">°C</button>
+          <button type="button" data-unit="f">°F</button>
+        </div>
+      </div>
+      <div class="chips" id="recent" aria-label="Recent cities"></div>
+    </section>
+    <section class="panel now" id="now" aria-live="polite">
+      <p class="muted center">Loading weather…</p>
+    </section>
+    <section class="panel" id="hours-panel" hidden>
+      <p class="muted label">Next 24 hours</p>
+      <div class="hours" id="hours"></div>
+    </section>
+    <section class="panel" id="days-panel" hidden>
+      <p class="muted label">7-day forecast</p>
+      <ul class="days" id="days"></ul>
+    </section>
+    <p class="muted center small">Weather data by Open-Meteo.com (free, no account needed).</p>

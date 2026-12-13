@@ -8,7 +8,9 @@ import type { SitePlan } from '../engine/site/model';
 import { validateSitePlan } from '../engine/site/generate';
 import { pageSlugs } from '../engine/site/model';
 import { generateForCurrent } from '../lib/actions';
-import { ideaFromQuery } from '../lib/ideaHandoff';
+import { ideaFromQuery, openSiteBuilder } from '../lib/ideaHandoff';
+import { appForIdea } from '../engine/blueprints';
+import { BRAND } from '../config/branding';
 import { createSiteProject } from '../lib/siteProject';
 import { SiteInterview } from '../components/site/SiteInterview';
 import { SiteStart } from '../components/site/SiteStart';
@@ -36,6 +38,11 @@ export default function SiteBuilder() {
   const [styleOpen, setStyleOpen] = useState(false);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [issues, setIssues] = useState<string[]>([]);
+  // Projects that were built as a generic site although they describe an app ("number guessing
+  // game") get a one-tap way to the real app. Dismissing it is remembered per project.
+  const nudgeKey = `${BRAND.storageKey}:app-nudge:${current?.id ?? ''}`;
+  const [nudgeOff, setNudgeOff] = useState(() => { try { return localStorage.getItem(nudgeKey) === '1'; } catch { return false; } });
+  const appNudge = !forceNew && !nudgeOff && current?.site && current.description ? appForIdea(current.description) : null;
 
   // Site projects made before the flowchart view existed get their visitor flowchart now.
   const needsFlow = !!current?.site && current.workflow.nodes.length === 0;
@@ -97,6 +104,16 @@ export default function SiteBuilder() {
           </div>
         }
       />
+      {appNudge && (
+        <Callout
+          className="mb-3"
+          tone="info"
+          title={<><span aria-hidden>{appNudge.blueprint.emoji}</span> This describes the {appNudge.blueprint.title} {appNudge.blueprint.kind === 'game' ? 'game' : 'app'}</>}
+          action={<div className="flex flex-wrap gap-1.5"><Button size="sm" variant="primary" onClick={() => openSiteBuilder(current!.description)}>Build the real {appNudge.blueprint.kind === 'game' ? 'game' : 'app'}</Button><Button size="sm" variant="ghost" onClick={() => { setNudgeOff(true); try { localStorage.setItem(nudgeKey, '1'); } catch { /* ignore */ } }}>Keep this website</Button></div>}
+        >
+          This project was laid out as a website with general pages. SketchFlow can build the complete, working {appNudge.blueprint.title} instead — this project stays as it is.
+        </Callout>
+      )}
       {issues.length > 0 && (
         <Callout className="mb-3" tone="error" title="Fix these before generating">
           <ul className="list-disc pl-5">{issues.map((m) => <li key={m}>{m}</li>)}</ul>

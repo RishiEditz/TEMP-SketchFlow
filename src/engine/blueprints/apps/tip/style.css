@@ -1,0 +1,21 @@
+.money { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding-left: 14px; }
+.money span { font-weight: 700; color: var(--muted); }
+.money input { border: 0; background: transparent; font-size: 1.5rem; font-weight: 700; padding-left: 0; }
+.field-label { font-weight: 600; font-size: 0.92rem; margin: 16px 0 8px; }
+.tips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tips button { min-height: 46px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-weight: 700; cursor: pointer; }
+.tips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.custom { margin-top: 10px; }
+.stepper { display: flex; align-items: center; gap: 12px; }
+.stepper output { min-width: 40px; text-align: center; font-size: 1.4rem; font-weight: 800; }
+.stepper .btn { width: 52px; padding: 0; font-size: 1.4rem; }
+.check { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-weight: 500; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.result { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.per { text-align: center; padding: 6px 0 14px; }
+.per small, .split small { display: block; opacity: 0.8; font-size: 0.8rem; }
+.per b { font-size: 2.6rem; letter-spacing: -0.03em; }
+.split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin-bottom: 14px; }
+.split div { background: rgba(255,255,255,0.14); border-radius: 12px; padding: 10px 4px; }
+.split b { font-size: 1.05rem; }
+.result .btn.ghost { color: var(--on-accent); border-color: currentColor; }

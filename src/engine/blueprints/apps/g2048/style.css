@@ -1,0 +1,33 @@
+.scores { gap: 8px; }
+.board-wrap { position: relative; margin: 16px auto 10px; max-width: 420px; }
+.board {
+  --n: 4; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 10px; padding: 10px;
+  border-radius: 16px; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); touch-action: none; user-select: none; outline: none;
+}
+.board:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
+.board.nudge { animation: shake 0.25s ease; }
+.cell { aspect-ratio: 1; border-radius: 10px; background: color-mix(in srgb, var(--fg) 6%, var(--card)); position: relative; }
+.tile {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px;
+  font-weight: 800; font-size: clamp(1rem, 7vw, 2rem); letter-spacing: -0.03em; color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card)); transition: background 0.15s;
+}
+.tile.new { animation: pop 0.22s ease both; }
+.tile.merged { animation: pop 0.2s ease both; }
+.t4 { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
+.t8 { background: color-mix(in srgb, var(--accent) 36%, var(--card)); }
+.t16 { background: color-mix(in srgb, var(--accent) 48%, var(--card)); }
+.t32 { background: color-mix(in srgb, var(--accent) 60%, var(--card)); color: var(--on-accent); }
+.t64 { background: color-mix(in srgb, var(--accent) 72%, var(--card)); color: var(--on-accent); }
+.t128, .t256, .t512 { background: color-mix(in srgb, var(--accent) 86%, #000); color: var(--on-accent); font-size: clamp(0.95rem, 6vw, 1.7rem); }
+.t1024, .t2048 { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 22px -4px var(--accent); font-size: clamp(0.85rem, 5vw, 1.45rem); }
+.tbig { background: #111; color: #fff; font-size: clamp(0.8rem, 4.5vw, 1.3rem); }
+.board[style*="--n: 5"] .tile { font-size: clamp(0.85rem, 5.5vw, 1.6rem); }
+.over {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 16px; background: color-mix(in srgb, var(--card) 82%, transparent); backdrop-filter: blur(3px); animation: rise 0.3s ease both;
+}
+.over[hidden] { display: none; }
+.over-title { font-size: 1.6rem; font-weight: 800; margin: 0; }
+.center { text-align: center; }
+.small { font-size: 0.85rem; }

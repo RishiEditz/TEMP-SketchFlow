@@ -10,6 +10,7 @@ import type { StackId } from '../engine/stacks';
 import { Button, Callout, Card, CardHeader, Field, Input, PageHeader, Select, Tabs, Textarea } from '../components/ui';
 import { PlanEditor } from '../components/PlanEditor';
 import { openSiteBuilder } from '../lib/ideaHandoff';
+import { appForIdea } from '../engine/blueprints';
 import { emptyWorkflow } from '../engine/ir';
 import { autoLayout } from '../engine/layout';
 
@@ -30,7 +31,9 @@ export default function NewProject() {
     const timer = setTimeout(() => setPlanFor(t), 700);
     return () => clearTimeout(timer);
   }, [desc]);
-  const siteDraft = !!planFor && (isPersonalSite(planFor) || isBusinessWebsite(planFor)) && wantsSiteOrApp(planFor);
+  const isApp = !!planFor && !!appForIdea(planFor);
+  // A recognised app or game ("number guessing game") goes to the built-in app plan below, never a website draft.
+  const siteDraft = !!planFor && (isPersonalSite(planFor) || isBusinessWebsite(planFor)) && wantsSiteOrApp(planFor) && !isApp;
 
   const createBlankFlow = async () => {
     setBusy(true);
@@ -68,7 +71,7 @@ export default function NewProject() {
               <div className="p-3 sm:p-4"><SitePlanCard key={planFor} idea={planFor} /></div>
             </Card>
           )}
-          {planFor && !siteDraft && wantsSiteOrApp(planFor) && (
+          {planFor && !siteDraft && !isApp && wantsSiteOrApp(planFor) && (
             <Callout tone="info" title="This looks like a website or app" action={<Button size="sm" variant="primary" onClick={() => openSiteBuilder(planFor)}>Build it as a flowchart</Button>}>
               The page-by-page builder asks what is on each page, every button and what it does, and the look — then generates a real working site with a live preview. The plan below makes a data-management app instead.
             </Callout>

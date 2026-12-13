@@ -1,9 +1,11 @@
 // Start a website or app as a flowchart: pick a starter (no typing), or draft one from a sentence.
-import { useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { ArrowRight, MessageSquareText, Sparkles } from 'lucide-react';
 import type { SitePlan } from '../../engine/site/model';
 import { STARTERS, layoutPlan, planFromStarter } from '../../engine/site/graph';
 import { planFromIdea } from '../../engine/site/suggest';
+import { appForIdea } from '../../engine/blueprints';
+import { AppGate } from './AppGate';
 import { MiniMap, Understood } from './Understood';
 import { Button, Input, Textarea } from '../ui';
 
@@ -12,6 +14,23 @@ export function SiteStart({ initialIdea, onCreate, onInterview }: { initialIdea:
   const [idea, setIdea] = useState(initialIdea);
   const [extra, setExtra] = useState('');
   const join = (base: string) => [base.trim(), extra.trim()].filter(Boolean).join('\n\n');
+  // Apps and games ("number guessing game", "pomodoro timer") get the real app, not a generic site.
+  const [appText, setAppText] = useState<string | null>(() => (initialIdea && appForIdea(initialIdea) ? initialIdea : null));
+  const appMatch = useMemo(() => (appText ? appForIdea(appText) : null), [appText]);
+  const typed = useDeferredValue(idea);
+  const typedApp = useMemo(() => (typed.trim() ? appForIdea(typed) : null), [typed]);
+  const asSite = (text: string) => onCreate(layoutPlan(planFromIdea(text, name.trim() || undefined)), text);
+  const build = (text: string) => { if (appForIdea(text)) setAppText(text); else asSite(text); };
+
+  if (appMatch && appText) {
+    return (
+      <div className="space-y-3">
+        <button type="button" onClick={() => setAppText(null)} className="text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-white">← Back to starters</button>
+        <AppGate match={appMatch} text={appText} onWebsite={() => { const t = appText; setAppText(null); asSite(t); }} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {initialIdea && (
@@ -19,7 +38,7 @@ export function SiteStart({ initialIdea, onCreate, onInterview }: { initialIdea:
           <p className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">From your chat</p>
           <p className="mt-1 line-clamp-3 text-sm">{initialIdea}</p>
           <Understood text={join(initialIdea)} extra={extra} setExtra={setExtra} />
-          <Button className="mt-3" variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => onCreate(layoutPlan(planFromIdea(join(initialIdea), name.trim() || undefined)), join(initialIdea))}>Draw the flowchart for this</Button>
+          <Button className="mt-3" variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => build(join(initialIdea))}>Draw the flowchart for this</Button>
         </div>
       )}
       <div>
@@ -51,10 +70,12 @@ export function SiteStart({ initialIdea, onCreate, onInterview }: { initialIdea:
         <div>
           <h2 className="text-sm font-semibold">2. Or describe it in your own words</h2>
           <p className="mt-0.5 text-[12px] text-neutral-500">Write as much as you like — for a portfolio, paste your bio (name, studies, skills, projects, links).</p>
-          <form className="mt-2 flex max-w-xl flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); if (idea.trim()) onCreate(layoutPlan(planFromIdea(join(idea), name.trim() || undefined)), join(idea)); }}>
+          <form className="mt-2 flex max-w-xl flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); if (idea.trim()) build(join(idea)); }}>
             <Textarea aria-label="Describe your site" rows={4} value={idea} onChange={(e) => setIdea(e.target.value.slice(0, 8000))} placeholder="A website for my bakery with a menu and contact form — or: make me a portfolio website about me. I'm …" className="min-w-0" />
-            <Understood text={join(idea)} extra={extra} setExtra={setExtra} />
-            <Button className="self-start" type="submit" variant="primary" icon={<Sparkles className="h-4 w-4" />} disabled={!idea.trim()}>Draw it</Button>
+            {typedApp
+              ? <p className="text-[12px] text-neutral-600 dark:text-neutral-300"><span aria-hidden>{typedApp.blueprint.emoji}</span> Recognised: <span className="font-semibold">{typedApp.blueprint.title}</span> — you’ll get the real, working {typedApp.blueprint.kind === 'game' ? 'game' : 'app'} to try before creating it.</p>
+              : <Understood text={join(idea)} extra={extra} setExtra={setExtra} />}
+            <Button className="self-start" type="submit" variant="primary" icon={<Sparkles className="h-4 w-4" />} disabled={!idea.trim()}>{typedApp ? `Build the ${typedApp.blueprint.title}` : 'Draw it'}</Button>
           </form>
         </div>
       )}

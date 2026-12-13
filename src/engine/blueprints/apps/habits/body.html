@@ -1,0 +1,17 @@
+    <section class="panel">
+      <div class="today">
+        <div class="ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="arc" id="arc"/></svg><b id="pct">0%</b></div>
+        <div>
+          <p class="muted small" id="date"></p>
+          <p class="today-title" id="summary">No habits yet</p>
+          <p class="muted small" id="best"></p>
+        </div>
+      </div>
+      <form class="add" id="add" autocomplete="off">
+        <input id="emoji" class="emoji-in" maxlength="2" value="✅" aria-label="Emoji">
+        <input id="name" placeholder="New habit — e.g. Drink 8 glasses of water" aria-label="Habit name" maxlength="60" required>
+        <button class="btn" type="submit">Add</button>
+      </form>
+      <div class="week-head" id="weekhead" aria-hidden="true"></div>
+      <ul class="habits" id="habits" aria-label="Habits"></ul>
+    </section>

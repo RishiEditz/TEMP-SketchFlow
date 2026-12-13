@@ -1,0 +1,21 @@
+    <section class="panel" id="listview">
+      <div class="row toolbar">
+        <input id="search" type="search" placeholder="Search notes" aria-label="Search notes" class="grow-in">
+        <button class="btn" type="button" id="new">+ New note</button>
+      </div>
+      <ul class="notes" id="notes" aria-label="Notes"></ul>
+    </section>
+    <section class="panel" id="editor" hidden>
+      <div class="row spread">
+        <button class="btn ghost" type="button" id="back">← All notes</button>
+        <div class="row">
+          <button class="icon-btn" type="button" id="pin" aria-label="Pin note">📌</button>
+          <button class="icon-btn" type="button" id="download" aria-label="Download as text file">⬇</button>
+          <button class="icon-btn" type="button" id="delete" aria-label="Delete note">🗑</button>
+        </div>
+      </div>
+      <div class="colors" id="colors" role="group" aria-label="Note colour"></div>
+      <input id="title" class="title-in" placeholder="Title" aria-label="Title" maxlength="120">
+      <textarea id="body" class="body-in" placeholder="Start writing…" aria-label="Note"></textarea>
+      <p class="muted small" id="meta"></p>
+    </section>

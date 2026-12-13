@@ -1,0 +1,22 @@
+    <section class="panel">
+      <div class="row spread">
+        <span class="badge" id="topic">Topic</span>
+        <div class="row"><span class="badge">Wins <b id="wins">0</b></span><span class="badge">Streak <b id="streak">0</b></span></div>
+      </div>
+      <svg class="gallows" viewBox="0 0 200 180" aria-hidden="true">
+        <path class="frame" d="M20 170 H120 M50 170 V15 H130 V35"/>
+        <circle class="part" cx="130" cy="50" r="15"/>
+        <path class="part" d="M130 65 V115"/>
+        <path class="part" d="M130 78 L108 98"/>
+        <path class="part" d="M130 78 L152 98"/>
+        <path class="part" d="M130 115 L112 145"/>
+        <path class="part" d="M130 115 L148 145"/>
+      </svg>
+      <p class="word" id="word" aria-live="polite"></p>
+      <p class="muted center" id="status">Pick a letter.</p>
+      <div class="keys" id="keys" role="group" aria-label="Letters"></div>
+      <div class="row center-row">
+        <button class="btn ghost" type="button" id="hint">💡 Hint</button>
+        <button class="btn" type="button" id="next">New word</button>
+      </div>
+    </section>

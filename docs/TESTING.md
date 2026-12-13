@@ -2,6 +2,23 @@
 
 This file separates what was actually verified from what was not. Last updated with build 0.1.0.
 
+## Round 7 (app ideas open real apps, not site templates) — headless Chromium via Playwright, 390 px phone viewport, production build
+
+The fix: the Website & App Builder, its interview, New Project and the Assistant now route an idea that matches a built-in app straight to that app (AppGate + live preview), instead of a generic site with “Why choose us / Items / Contact”.
+
+**12 generated apps played in a real browser (file://), no console errors:** 2048 (key moves), Hangman (key presses + win/lose), Typing Speed Test (typed 60 chars → wpm/accuracy), Flashcards (10 cards, “learned on the first try”), Habit Tracker (added + checked → today %), Notes (created, searched, survived reload), Weather (live Open-Meteo for Hyderabad and London, 7-day forecast), Dice Roller (3 dice → total), Tip & Bill Splitter (bill 1000, 10%, 3 people), Age Calculator (2000-01-15 → 26y 10m 21d + next birthday), Guess the Number and Focus Timer.
+
+**Guess the Number:** won by binary search (e.g. “Yes! It was 29 — you got it in 6 tries”); hard mode enforces the guess limit and blocks repeats (“You already tried 1.”); one hint per game; stats (played count) persist; win confetti fires. **Focus Timer:** clock-based, runs in real time, +1 min works, ends into “Short break” with the session logged, and settings (focus 25 → 50) update the clock; a running timer survives reload.
+
+**Website builder app routing (5 checks, all pass):**
+- “build a Number Guessing Game App” on the start screen → “Recognised: Guess the Number” → AppGate “This is a game, not a website” → Create → `/preview` runs the real game (`#guess`).
+- “make a Pomodoro Focus Timer” → AppGate “This is an app, not a website” → Create → `/preview` runs the real timer (`#time`).
+- Guided interview with “a pomodoro focus timer” → AppGate + Create button.
+- Importing `number-guessing-game-app.sketchflow.json` (a project whose description is an app) and opening it → the builder shows the “Build the real game” rescue Callout.
+- New Project with “build a number guessing game app” → **no** “Website draft” appears (it is treated as an app).
+
+No console errors in any of the steps above (only a benign iframe `focus-without-user-activation` notice from the preview auto-focus).
+
 ## Round 6 (real prompt understanding, built-in apps, portfolio from bio) — headless Chromium via Playwright, 390 px phone viewport, production build
 
 - Assistant: “tic tac toe” → instant Tic-tac-toe plan with a “Create Tic-tac-toe” button. ✔
@@ -56,7 +73,7 @@ This file separates what was actually verified from what was not. Last updated w
 - "Make a calculator" → built-in Calculator flowchart (22 nodes, valid), no warning banner.
 - "make a bmi calculator" → Run in Preview (Python via Pyodide): input 70 and 1.75 printed "Your BMI is 22.9" and "Category: Normal weight".
 
-## Automated (`npm test`, Vitest — 147 tests: 146 passing, 1 Django test skipped when Django isn't installed)
+## Automated (`npm test`, Vitest — 171 tests: 170 passing, 1 Django test skipped when Django isn't installed)
 
 - **Built-in apps (41)** and **prompt understanding (14)** — see README › Tests.
 

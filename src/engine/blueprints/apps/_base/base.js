@@ -25,6 +25,7 @@ const store = {
 })();
 
 function toast(text, ms = 1800) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
   const el = document.createElement('div');
   el.className = 'toast';
   el.setAttribute('role', 'status');

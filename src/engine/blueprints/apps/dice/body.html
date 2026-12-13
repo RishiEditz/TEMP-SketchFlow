@@ -1,0 +1,20 @@
+    <section class="panel">
+      <div class="row spread">
+        <label class="inline">Dice <select id="count" aria-label="Number of dice"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <div class="seg" role="group" aria-label="Sides">
+          <button type="button" data-sides="4">d4</button>
+          <button type="button" data-sides="6">d6</button>
+          <button type="button" data-sides="8">d8</button>
+          <button type="button" data-sides="12">d12</button>
+          <button type="button" data-sides="20">d20</button>
+        </div>
+      </div>
+      <div class="tray" id="tray" aria-live="polite"></div>
+      <p class="total" id="total">Tap Roll</p>
+      <button class="btn block" type="button" id="roll">🎲 Roll</button>
+      <p class="muted center small">Tip: press Space, or tap a die to hold it between rolls.</p>
+    </section>
+    <section class="panel">
+      <div class="row spread"><p class="muted label">History</p><button class="btn ghost" type="button" id="clear">Clear</button></div>
+      <ol class="history" id="history"></ol>
+    </section>

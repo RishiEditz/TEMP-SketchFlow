@@ -1,0 +1,28 @@
+    <section class="panel">
+      <div class="row spread">
+        <div class="seg" role="group" aria-label="Test length">
+          <button type="button" data-sec="15">15s</button>
+          <button type="button" data-sec="30">30s</button>
+          <button type="button" data-sec="60">60s</button>
+          <button type="button" data-sec="120">2 min</button>
+        </div>
+        <span class="badge">Best <b id="best">—</b> WPM</span>
+      </div>
+      <div class="live">
+        <div><b id="time">30</b><span>seconds</span></div>
+        <div><b id="wpm">0</b><span>WPM</span></div>
+        <div><b id="acc">100%</b><span>accuracy</span></div>
+      </div>
+      <div class="passage" id="passage" aria-hidden="true"></div>
+      <textarea id="input" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Start typing the text above — the timer starts with your first key" aria-label="Type the text here"></textarea>
+      <div class="row center-row">
+        <button class="btn ghost" type="button" id="restart">↻ Restart</button>
+        <button class="btn" type="button" id="newtext">New text</button>
+      </div>
+    </section>
+    <section class="panel result" id="result" hidden>
+      <p class="muted">Result</p>
+      <p class="big-num"><b id="r-wpm">0</b> WPM</p>
+      <p id="r-detail" class="muted"></p>
+      <ol class="history" id="history" aria-label="Recent results"></ol>
+    </section>

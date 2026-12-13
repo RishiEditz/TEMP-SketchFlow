@@ -1,0 +1,28 @@
+.search { flex-wrap: nowrap; }
+.search input { flex: 1; min-width: 0; }
+.tools { margin-top: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chips button { border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.now { text-align: center; }
+.now .place { font-weight: 700; font-size: 1.05rem; margin: 0; }
+.now .icon { font-size: 4.2rem; line-height: 1; margin: 10px 0 4px; animation: pop 0.4s ease both; }
+.now .temp { font-size: 3.6rem; font-weight: 800; letter-spacing: -0.04em; margin: 0; }
+.now .desc { margin: 2px 0 14px; color: var(--muted); }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; text-align: left; }
+.facts div { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.facts small { display: block; color: var(--muted); font-size: 0.75rem; }
+.facts b { font-size: 1.05rem; }
+.label { margin: 0 0 10px; font-weight: 650; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.hours { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.hours div { flex: 0 0 64px; text-align: center; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 4px; scroll-snap-align: start; }
+.hours small { color: var(--muted); display: block; font-size: 0.75rem; }
+.hours span { display: block; font-size: 1.4rem; margin: 4px 0; }
+.days { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.days li { display: grid; grid-template-columns: 70px 34px 1fr auto; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+.days li:last-child { border: 0; }
+.days .rain { color: #2563eb; font-size: 0.8rem; }
+.span { position: relative; height: 6px; border-radius: 99px; background: var(--bg); }
+.span i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, #60a5fa, var(--accent), #f97316); }
+.center { text-align: center; }
+.small { font-size: 0.8rem; }
+.err { color: var(--bad); }

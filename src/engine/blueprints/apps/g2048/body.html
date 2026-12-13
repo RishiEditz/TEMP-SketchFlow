@@ -1,0 +1,21 @@
+    <section class="panel">
+      <div class="row spread">
+        <div class="row scores">
+          <span class="badge">Score <b id="score">0</b></span>
+          <span class="badge">Best <b id="best">0</b></span>
+        </div>
+        <div class="row">
+          <button class="btn ghost" type="button" id="undo" title="Undo the last move">↶ Undo</button>
+          <button class="btn" type="button" id="new">New game</button>
+        </div>
+      </div>
+      <div class="board-wrap">
+        <div class="board" id="board" role="grid" aria-label="2048 board" tabindex="0"></div>
+        <div class="over" id="over" hidden>
+          <p class="over-title">No more moves</p>
+          <p class="muted" id="over-score"></p>
+          <button class="btn" type="button" id="again">Try again</button>
+        </div>
+      </div>
+      <p class="muted center small">Swipe on the board or use the arrow keys. Tiles with the same number merge — reach <b>2048</b>!</p>
+    </section>

@@ -12,6 +12,8 @@ import {
 import { Button, Card, Textarea } from '../ui';
 import { SiteFlowView } from './SiteFlowView';
 import { cx } from '../../lib/utils';
+import { appForIdea } from '../../engine/blueprints';
+import { AppGate } from './AppGate';
 
 type Step = { kind: 'idea' } | { kind: 'pages' } | { kind: 'content'; page: number } | { kind: 'buttons'; page: number } | { kind: 'style' } | { kind: 'done' };
 interface Msg { role: 'bot' | 'user'; text: string }
@@ -37,6 +39,10 @@ export function SiteInterview({ initialIdea, onFinish }: { initialIdea?: string;
   const [s, setS] = useState<State>(() => ({ step: { kind: 'idea' }, idea: '', plan: null, msgs: [{ role: 'bot', text: 'Let’s plan your website or app page by page. I’ll ask about the pages, what goes on each one, every button and what it does, and the look. Each question has a suggestion — use it, type your own answer, or skip ahead.' }] }));
   const [answer, setAnswer] = useState(initialIdea ?? '');
   const [history, setHistory] = useState<State[]>([]);
+  // Apps and games get the real app; `siteOnly` remembers that the user asked for a website anyway.
+  const [appText, setAppText] = useState<string | null>(null);
+  const [siteOnly, setSiteOnly] = useState(false);
+  const appMatch = useMemo(() => (appText ? appForIdea(appText) : null), [appText]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [s.msgs.length]);
 
@@ -66,10 +72,11 @@ export function SiteInterview({ initialIdea, onFinish }: { initialIdea?: string;
     return null;
   }, [step, s.plan, s.idea, ctx, page]);
 
-  const advance = (raw: string, useSuggestion = false) => {
+  const advance = (raw: string, useSuggestion = false, forceSite = siteOnly) => {
     const text = raw.trim();
     if (step.kind === 'done') return;
     if (!useSuggestion && !text && step.kind === 'idea') return;
+    if (step.kind === 'idea' && !forceSite && appForIdea(text)) { setAppText(text); return; }
     const shown = useSuggestion ? `(use suggestion) ${q?.suggestion ?? ''}`.trim() : text || '(skip)';
     const msgs: Msg[] = [...s.msgs, { role: 'bot', text: q?.title ?? '' }, { role: 'user', text: shown }];
     let next: State = { ...s, msgs };
@@ -108,6 +115,7 @@ export function SiteInterview({ initialIdea, onFinish }: { initialIdea?: string;
   const skipRest = () => {
     if (!s.plan || !ctx) {
       const idea = answer.trim() || initialIdea || 'A simple website';
+      if (!siteOnly && appForIdea(idea)) { setAppText(idea); return; }
       const plan = planFromIdea(idea, nameFrom(idea));
       setHistory((h) => [...h, s]);
       setS({ ...s, idea, plan, step: { kind: 'done' }, msgs: [...s.msgs, { role: 'user', text: idea }, { role: 'bot', text: `Built a plan from suggestions: ${plan.pages.map((p) => p.name).join(', ')}. Open it in the builder to change anything.` }] });
@@ -125,6 +133,15 @@ export function SiteInterview({ initialIdea, onFinish }: { initialIdea?: string;
   const undo = () => { const prev = history[history.length - 1]; if (prev) { setS(prev); setHistory((h) => h.slice(0, -1)); } };
   const progress = !s.plan ? 0 : step.kind === 'pages' ? 1 : step.kind === 'content' || step.kind === 'buttons' ? 2 + step.page * 2 + (step.kind === 'buttons' ? 1 : 0) : step.kind === 'style' ? 2 + s.plan.pages.length * 2 : 3 + s.plan.pages.length * 2;
   const totalSteps = s.plan && s.plan.pages.length ? 3 + s.plan.pages.length * 2 : 6;
+
+  if (appMatch && appText) {
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-3">
+        <button type="button" onClick={() => setAppText(null)} className="text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-white">← Change my answer</button>
+        <AppGate match={appMatch} text={appText} onWebsite={() => { const t = appText; setAppText(null); setSiteOnly(true); advance(t, false, true); }} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">

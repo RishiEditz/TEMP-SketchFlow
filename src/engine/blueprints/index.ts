@@ -53,6 +53,36 @@ import pwBody from './apps/password/body.html?raw';
 import pwCss from './apps/password/style.css?raw';
 import pwJs from './apps/password/app.js?raw';
 import pwPy from './apps/password/main.py?raw';
+import g2048Body from './apps/g2048/body.html?raw';
+import g2048Css from './apps/g2048/style.css?raw';
+import g2048Js from './apps/g2048/app.js?raw';
+import hangBody from './apps/hangman/body.html?raw';
+import hangCss from './apps/hangman/style.css?raw';
+import hangJs from './apps/hangman/app.js?raw';
+import typingBody from './apps/typing/body.html?raw';
+import typingCss from './apps/typing/style.css?raw';
+import typingJs from './apps/typing/app.js?raw';
+import flashBody from './apps/flashcards/body.html?raw';
+import flashCss from './apps/flashcards/style.css?raw';
+import flashJs from './apps/flashcards/app.js?raw';
+import habitsBody from './apps/habits/body.html?raw';
+import habitsCss from './apps/habits/style.css?raw';
+import habitsJs from './apps/habits/app.js?raw';
+import notesBody from './apps/notes/body.html?raw';
+import notesCss from './apps/notes/style.css?raw';
+import notesJs from './apps/notes/app.js?raw';
+import weatherBody from './apps/weather/body.html?raw';
+import weatherCss from './apps/weather/style.css?raw';
+import weatherJs from './apps/weather/app.js?raw';
+import diceBody from './apps/dice/body.html?raw';
+import diceCss from './apps/dice/style.css?raw';
+import diceJs from './apps/dice/app.js?raw';
+import tipBody from './apps/tip/body.html?raw';
+import tipCss from './apps/tip/style.css?raw';
+import tipJs from './apps/tip/app.js?raw';
+import ageBody from './apps/age/body.html?raw';
+import ageCss from './apps/age/style.css?raw';
+import ageJs from './apps/age/app.js?raw';
 import type { Workflow } from '../ir';
 import type { Requirements } from '../requirements';
 import type { StackId } from '../stacks';
@@ -154,14 +184,129 @@ export const BLUEPRINTS: Blueprint[] = [
     config: () => ({}),
   },
   {
+    id: 'g2048', title: '2048', kind: 'game', emoji: '🔢', accent: '#ea580c',
+    summary: 'Slide the tiles, merge equal numbers and reach 2048.',
+    features: ['Swipe or arrow keys', 'Classic 4×4 or bigger 5×5 board', 'Score and best score saved on the device', 'One-step undo', 'Game saved if you close the page', 'Light and dark mode'],
+    match: /\b2048\b/i,
+    web: { body: g2048Body, css: g2048Css, js: g2048Js },
+    options: [{ key: 'size', label: 'Board', choices: [{ value: 4, label: 'Classic 4×4' }, { value: 5, label: 'Big 5×5' }], default: 4 }],
+    guess: (t) => (/\b5\s*[x×]\s*5\b|\bbig(?:ger)?\s+board\b/i.test(t) ? { size: 5 } : {}),
+    config: (o) => ({ size: Number(o.size) === 5 ? 5 : 4 }),
+  },
+  {
+    id: 'hangman', title: 'Hangman', kind: 'game', emoji: '🪢', accent: '#7c3aed',
+    summary: 'Guess the hidden word one letter at a time.',
+    features: ['5 topics or a mixed bag of 75 words', 'On-screen and physical keyboard', 'Figure drawn step by step', 'One hint per word', 'Wins and streak saved on the device', 'Light and dark mode'],
+    match: /\bhang[\s-]*man\b|\bguess\s+the\s+word\b|\bword[\s-]+guess(?:ing|er)?(?:\s+game)?\b|\bguess(?:ing)?\s+(?:a\s+|the\s+)?(?:hidden\s+|secret\s+)?words?\b/i,
+    web: { body: hangBody, css: hangCss, js: hangJs },
+    options: [{ key: 'topic', label: 'Words', choices: [{ value: 'mixed', label: 'Mixed' }, { value: 'animals', label: 'Animals' }, { value: 'countries', label: 'Countries' }, { value: 'fruits', label: 'Fruits' }, { value: 'tech', label: 'Technology' }, { value: 'space', label: 'Space' }], default: 'mixed' }],
+    guess: (t) => { const m = /\b(animals?|countr(?:y|ies)|fruits?|tech(?:nology)?|coding|programming|space|planets?)\b/i.exec(t); if (!m) return {}; const w = m[1].toLowerCase(); return { topic: w.startsWith('animal') ? 'animals' : w.startsWith('countr') ? 'countries' : w.startsWith('fruit') ? 'fruits' : /^(?:space|planet)/.test(w) ? 'space' : 'tech' }; },
+    config: (o) => ({ topic: o.topic }),
+  },
+  {
+    id: 'typing', title: 'Typing Speed Test', kind: 'game', emoji: '⌨️', accent: '#2563eb',
+    summary: 'How many words per minute can you type?',
+    features: ['15 s, 30 s, 1 min or 2 min tests', 'Live WPM and accuracy', 'Letters turn green or red as you type', 'Best score per length and recent results', 'No pasting allowed', 'Light and dark mode'],
+    match: /\btyping\s+(?:speed\s+)?(?:test|game|tutor|practi[cs]e|trainer|master|app|website)\b|\b(?:wpm|words\s+per\s+minute)\b|\bspeed\s+typing\b|\btype\s+(?:speed|racer)\b|\btyping\s+speed\b/i,
+    web: { body: typingBody, css: typingCss, js: typingJs },
+    options: [{ key: 'seconds', label: 'Starts with', choices: [{ value: 15, label: '15 seconds' }, { value: 30, label: '30 seconds' }, { value: 60, label: '1 minute' }, { value: 120, label: '2 minutes' }], default: 30 }],
+    guess: (t) => (/\b(?:2|two)\s*min/i.test(t) ? { seconds: 120 } : /\b(?:1|one)\s*min|\b60\s*s/i.test(t) ? { seconds: 60 } : /\b15\s*s/i.test(t) ? { seconds: 15 } : {}),
+    config: (o) => ({ seconds: Number(o.seconds) || 30 }),
+  },
+  {
+    id: 'flashcards', title: 'Flashcards', kind: 'tool', emoji: '🗂️', accent: '#0d9488',
+    summary: 'Learn anything with flip cards — the ones you miss come back.',
+    features: ['3D flip cards', '“Again” cards come back a few cards later', 'Add and delete your own cards', 'Progress bar and deck-complete score', 'Space / arrow-key shortcuts', 'Saved on the device'],
+    match: /\bflash[\s-]*cards?\b|\bstudy\s+cards?\b|\bspaced\s+repetition\b|\brevision\s+cards?\b|\bmemori[sz](?:e|ation)\s+(?:app|cards?)\b/i,
+    web: { body: flashBody, css: flashCss, js: flashJs },
+    options: [{ key: 'deck', label: 'Starter deck', choices: [{ value: 'capitals', label: 'World capitals' }, { value: 'science', label: 'Science basics' }, { value: 'english', label: 'English vocabulary' }, { value: 'code', label: 'Coding basics' }, { value: 'empty', label: 'Empty — my own cards' }], default: 'capitals' }],
+    guess: (t) => (/\bscience|physics|chemistry|biology\b/i.test(t) ? { deck: 'science' } : /\benglish|vocab|words?\b/i.test(t) ? { deck: 'english' } : /\bcod(?:e|ing)|programming|javascript|python\b/i.test(t) ? { deck: 'code' } : /\bcapitals?|countries|geography\b/i.test(t) ? { deck: 'capitals' } : /\b(?:my\s+own|empty|blank)\b/i.test(t) ? { deck: 'empty' } : {}),
+    config: (o) => ({ deck: o.deck }),
+  },
+  {
+    id: 'habits', title: 'Habit Tracker', kind: 'tool', emoji: '✅', accent: '#16a34a',
+    summary: 'Build good habits one day at a time.',
+    features: ['Tick habits for each of the last 7 days', 'Current and best streak per habit', 'Today’s progress ring', 'Custom emoji per habit', 'Saved on the device', 'Light and dark mode'],
+    match: /\bhabits?\s+(?:tracker|tracking|app|builder|checker|log|planner|calendar)\b|\btrack(?:ing)?\s+(?:my\s+|daily\s+)?habits\b|\bstreak\s+tracker\b|\bdaily\s+habits?\b/i,
+    weak: /\bhabits?\b/i,
+    web: { body: habitsBody, css: habitsCss, js: habitsJs },
+    options: [{ key: 'starter', label: 'Start with', choices: [{ value: 'examples', label: 'A few example habits' }, { value: 'empty', label: 'An empty list' }], default: 'examples' }],
+    guess: (t) => (/\b(?:empty|blank|no\s+examples)\b/i.test(t) ? { starter: 'empty' } : {}),
+    config: (o) => ({ starter: o.starter }),
+  },
+  {
+    id: 'notes', title: 'Notes', kind: 'tool', emoji: '📝', accent: '#ca8a04',
+    summary: 'Quick notes that save as you type.',
+    features: ['Autosave while typing', 'Search across all notes', 'Pin, colour and word count', 'Delete with Undo', 'Download a note as a .txt file', 'Saved on the device'],
+    match: /\bnotes?[\s-]+(?:app|application|taking|maker|keeper|pad|website|manager|book)\b|\bnote[\s-]?taking\b|\bnotepad\b|\bsticky\s+notes?\b|\bnotebook\s+app\b|\bkeep\s+notes\b/i,
+    weak: /\bnotes\b/i,
+    web: { body: notesBody, css: notesCss, js: notesJs },
+    options: [{ key: 'starter', label: 'Start with', choices: [{ value: 'examples', label: 'A welcome note' }, { value: 'empty', label: 'No notes' }], default: 'examples' }],
+    guess: (t) => (/\b(?:empty|blank)\b/i.test(t) ? { starter: 'empty' } : {}),
+    config: (o) => ({ starter: o.starter }),
+  },
+  {
+    id: 'weather', title: 'Weather', kind: 'tool', emoji: '🌤️', accent: '#0284c7',
+    summary: 'Live weather and a 7-day forecast for any city.',
+    features: ['Live data from Open-Meteo (free, no API key)', 'Search any city or use your location', 'Now, next 24 hours and 7 days', 'Humidity, wind, rain chance, sunrise and sunset', '°C / °F and recent cities', 'Clear message when offline'],
+    match: /\bweather\s+(?:app|application|website|site|dashboard|forecast|checker|widget|report|page|tracker)\b|\bweather\b[^.]{0,30}\b(?:app|forecast)\b|\bforecast\s+app\b/i,
+    weak: /\bweather\b/i,
+    web: { body: weatherBody, css: weatherCss, js: weatherJs },
+    options: [
+      { key: 'city', label: 'Opens on', choices: ['Hyderabad', 'Delhi', 'Mumbai', 'Bengaluru', 'Chennai', 'Kolkata', 'London', 'New York', 'Tokyo', 'Sydney', 'Dubai'].map((c) => ({ value: c, label: c })), default: 'Hyderabad' },
+      { key: 'units', label: 'Units', choices: [{ value: 'c', label: '°C' }, { value: 'f', label: '°F' }], default: 'c' },
+    ],
+    guess: (t) => {
+      const city = ['Hyderabad', 'Delhi', 'Mumbai', 'Bengaluru', 'Chennai', 'Kolkata', 'London', 'New York', 'Tokyo', 'Sydney', 'Dubai'].find((c) => new RegExp(`\\b${c}\\b`, 'i').test(t)) ?? (/\bbangalore\b/i.test(t) ? 'Bengaluru' : undefined);
+      return { ...(city ? { city } : {}), ...(/\bfahrenheit|°\s*f\b/i.test(t) ? { units: 'f' } : {}) };
+    },
+    config: (o) => ({ city: o.city, units: o.units }),
+  },
+  {
+    id: 'dice', title: 'Dice Roller', kind: 'tool', emoji: '🎲', accent: '#dc2626',
+    summary: 'Roll up to six dice — fair, fast and fun.',
+    features: ['1–6 dice with 4, 6, 8, 12 or 20 sides', 'Real dice faces with pips for d6', 'Hold dice between rolls', 'Fair random numbers (crypto)', 'Roll history and doubles', 'Light and dark mode'],
+    match: /\bdice\s+(?:roller|rolling|game|app|simulator|thrower)\b|\broll(?:ing)?\s+(?:a\s+|the\s+|two\s+)?dic?e\b|\bdie\s+roller\b|\bd20\b/i,
+    weak: /\bdice\b/i,
+    web: { body: diceBody, css: diceCss, js: diceJs },
+    options: [{ key: 'sides', label: 'Dice type', choices: [{ value: 6, label: 'd6 (normal)' }, { value: 4, label: 'd4' }, { value: 8, label: 'd8' }, { value: 12, label: 'd12' }, { value: 20, label: 'd20' }], default: 6 }],
+    guess: (t) => { const m = /\bd(4|8|12|20)\b/i.exec(t); return m ? { sides: Number(m[1]) } : {}; },
+    config: (o) => ({ sides: Number(o.sides) || 6 }),
+  },
+  {
+    id: 'tip', title: 'Tip & Bill Splitter', kind: 'tool', emoji: '🧾', accent: '#0d9488',
+    summary: 'Work out the tip and split the bill fairly.',
+    features: ['Quick tip buttons or a custom %', 'Split between any number of people', 'Round each share up', 'Per-person tip and total', 'Live results while typing', 'Light and dark mode'],
+    match: /\btip\s+(?:calculator|calc|splitter|app)\b|\b(?:bill|check|cheque)\s+(?:splitter|split(?:ting)?|calculator)\b|\bsplit\s+(?:the\s+|a\s+)?(?:bill|check)\b|\btip\s+and\s+(?:bill\s+)?split\b/i,
+    web: { body: tipBody, css: tipCss, js: tipJs },
+    options: [{ key: 'currency', label: 'Currency', choices: [{ value: '₹', label: '₹ Rupee' }, { value: '$', label: '$ Dollar' }, { value: '€', label: '€ Euro' }, { value: '£', label: '£ Pound' }], default: '₹' }],
+    guess: (t) => (/\$|dollars?|usd/i.test(t) ? { currency: '$' } : /€|euros?/i.test(t) ? { currency: '€' } : /£|gbp/i.test(t) ? { currency: '£' } : {}),
+    config: (o) => ({ currency: o.currency }),
+  },
+  {
+    id: 'age', title: 'Age Calculator', kind: 'tool', emoji: '🎂', accent: '#db2777',
+    summary: 'Your exact age, life totals and next birthday.',
+    features: ['Exact years, months and days', 'Total months, weeks, days and hours', 'Countdown to the next birthday', 'Weekday you were born and star sign', 'Age on any date', 'Remembers your birth date on the device'],
+    match: /\bage\s+(?:calculator|calc|finder|counter)\b|\bcalculate\s+(?:my\s+|your\s+|the\s+)?(?:exact\s+)?age\b|\bhow\s+old\s+am\s+i\b|\bbirthday\s+(?:countdown|calculator)\b/i,
+    web: { body: ageBody, css: ageCss, js: ageJs },
+    options: [],
+    config: () => ({}),
+  },
+  {
     id: 'guess', title: 'Guess the Number', kind: 'game', emoji: '🎯', accent: '#0d9488',
     summary: 'I’m thinking of a number — can you find it?',
-    features: ['Higher / lower hints with “hot” and “cold”', 'Three ranges (1–50, 1–100, 1–1000)', 'Range bar that narrows as you guess', 'Best score per range', 'Light and dark mode'],
+    features: ['Higher / lower with hot, cold and “warmer / colder” hints', 'Four ranges (1–10 to 1–1000) and Easy / Normal / Hard tries', 'Range bar and heat meter that update as you guess', 'One hint per game, give up, repeated-guess warnings', 'Stats: played, win %, streaks, average tries and a chart', 'Best score per range, keyboard shortcuts, light and dark mode'],
     match: /\b(?:number\s+guess(?:ing|er)?|guess(?:ing)?\s+(?:the\s+|a\s+|my\s+)?number|guessing\s+game|higher\s+(?:or|and)\s+lower)\b/i,
     web: { body: guessBody, css: guessCss, js: guessJs }, python: guessPy,
-    options: [{ key: 'max', label: 'Starting range', choices: [{ value: 50, label: '1 to 50' }, { value: 100, label: '1 to 100' }, { value: 1000, label: '1 to 1000' }], default: 100 }],
-    guess: (t) => (/\b1000\b/.test(t) ? { max: 1000 } : /\b50\b/.test(t) ? { max: 50 } : {}),
-    config: (o) => ({ max: Number(o.max) || 100 }),
+    options: [
+      { key: 'max', label: 'Starting range', choices: [{ value: 10, label: '1 to 10' }, { value: 50, label: '1 to 50' }, { value: 100, label: '1 to 100' }, { value: 1000, label: '1 to 1000' }], default: 100 },
+      { key: 'level', label: 'Difficulty', choices: [{ value: 'easy', label: 'Easy — unlimited tries' }, { value: 'normal', label: 'Normal — limited tries' }, { value: 'hard', label: 'Hard — very few tries' }], default: 'normal' },
+    ],
+    guess: (t) => ({
+      ...(/\b1000\b/.test(t) ? { max: 1000 } : /\b50\b/.test(t) ? { max: 50 } : /\b(?:1|one)\s*(?:-|to|–)\s*10\b/i.test(t) ? { max: 10 } : {}),
+      ...(/\b(?:easy|kids?|beginner)\b/i.test(t) ? { level: 'easy' } : /\b(?:hard|difficult|expert)\b/i.test(t) ? { level: 'hard' } : {}),
+    }),
+    config: (o) => ({ max: Number(o.max) || 100, level: o.level === 'easy' || o.level === 'hard' ? o.level : 'normal' }),
   },
   {
     id: 'calculator', title: 'Calculator', kind: 'tool', emoji: '🧮', accent: '#111111',
@@ -210,14 +355,17 @@ export const BLUEPRINTS: Blueprint[] = [
   },
   {
     id: 'timer', title: 'Focus Timer', kind: 'tool', emoji: '⏱️', accent: '#dc2626',
-    summary: 'Pomodoro focus sessions, breaks and a stopwatch.',
-    features: ['Focus, short break and long break', 'Stopwatch with laps', 'Animated progress ring', 'Sound and vibration when time is up', 'Sessions counted per day', 'Light and dark mode'],
+    summary: 'Pomodoro focus sessions with breaks, history and a stopwatch.',
+    features: ['Focus, short and long breaks — automatic long break every 4 sessions', 'Custom lengths, auto-start, sound and desktop notifications', '“What are you working on?” label saved with each session', 'Today’s sessions, minutes, day streak and a 7-day chart', '+1 minute, skip, keyboard shortcuts; survives a page reload', 'Stopwatch with laps, light and dark mode'],
     match: /\bpomodoro\b|\bstop\s*watch\b|\b(?:focus|study|countdown|kitchen)\s+timer\b|\btimer\s+(?:app|website)\b/i,
     weak: /\btimer\b/i,
     web: { body: timerBody, css: timerCss, js: timerJs },
-    options: [{ key: 'focus', label: 'Focus length', choices: [{ value: 15, label: '15 minutes' }, { value: 25, label: '25 minutes' }, { value: 45, label: '45 minutes' }, { value: 50, label: '50 minutes' }], default: 25 }],
-    guess: (t) => { const m = /\b(15|25|45|50)\s*(?:min|minutes?)\b/i.exec(t); return m ? { focus: Number(m[1]) } : {}; },
-    config: (o) => ({ focus: Number(o.focus) || 25 }),
+    options: [
+      { key: 'focus', label: 'Focus length', choices: [{ value: 15, label: '15 minutes' }, { value: 25, label: '25 minutes' }, { value: 45, label: '45 minutes' }, { value: 50, label: '50 minutes' }, { value: 90, label: '90 minutes' }], default: 25 },
+      { key: 'short', label: 'Short break', choices: [{ value: 5, label: '5 minutes' }, { value: 10, label: '10 minutes' }], default: 5 },
+    ],
+    guess: (t) => { const m = /\b(15|25|45|50|90)\s*(?:-\s*)?(?:min|minutes?)\b/i.exec(t); const b = /\b(5|10)\s*(?:-\s*)?(?:min|minutes?)\s+breaks?\b/i.exec(t); return { ...(m ? { focus: Number(m[1]) } : {}), ...(b ? { short: Number(b[1]) } : {}) }; },
+    config: (o) => ({ focus: Number(o.focus) || 25, short: Number(o.short) || 5 }),
   },
   {
     id: 'converter', title: 'Unit Converter', kind: 'tool', emoji: '📏', accent: '#0d9488',

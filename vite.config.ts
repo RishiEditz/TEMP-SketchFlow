@@ -51,5 +51,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Process CSS so `?raw` imports return the real stylesheet text (the generated apps embed it).
+    css: true,
   },
 });

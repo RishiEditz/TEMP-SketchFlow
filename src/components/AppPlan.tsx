@@ -14,7 +14,7 @@ import { cx, errorMessage } from '../lib/utils';
 import { AppPreview } from './AppPreview';
 import { Badge, Button, Callout, Field, Input, Tabs } from './ui';
 
-export function AppPlan({ match, sourceText, onDecline, compact }: { match: BlueprintMatch; sourceText: string; onDecline?: () => void; compact?: boolean }) {
+export function AppPlan({ match, sourceText, onDecline, declineLabel, compact }: { match: BlueprintMatch; sourceText: string; onDecline?: () => void; declineLabel?: string; compact?: boolean }) {
   const b = match.blueprint;
   const named = /\b(?:called|named|titled)\s+["“']?([^"”'.,\n]{2,40})/i.exec(sourceText)?.[1]?.trim();
   const [name, setName] = useState(named || b.title);
@@ -129,7 +129,7 @@ export function AppPlan({ match, sourceText, onDecline, compact }: { match: Blue
         {error && <Callout tone="error" title="Could not create the app">{error}</Callout>}
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" loading={busy} icon={<Play className="h-4 w-4" />} onClick={() => void create()}>Create {b.title}</Button>
-          {onDecline && <Button variant="ghost" onClick={onDecline}>Not this — plan something else</Button>}
+          {onDecline && <Button variant="ghost" onClick={onDecline}>{declineLabel ?? 'Not this — plan something else'}</Button>}
         </div>
       </div>
 

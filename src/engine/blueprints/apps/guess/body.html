@@ -1,19 +1,53 @@
     <section class="panel">
       <div class="row spread">
         <div class="seg" role="group" aria-label="Range">
+          <button type="button" data-max="10">1–10</button>
           <button type="button" data-max="50">1–50</button>
           <button type="button" data-max="100">1–100</button>
           <button type="button" data-max="1000">1–1000</button>
         </div>
-        <span class="badge">Best <b id="best">—</b></span>
       </div>
+      <div class="row spread level-row">
+        <div class="seg" role="group" aria-label="Difficulty">
+          <button type="button" data-level="easy" title="Unlimited tries">Easy</button>
+          <button type="button" data-level="normal" title="Limited tries">Normal</button>
+          <button type="button" data-level="hard" title="Very few tries">Hard</button>
+        </div>
+        <span class="row best-row"><span class="badge">Best <b id="best">—</b></span><button class="icon-btn" type="button" id="statsBtn" aria-label="Show stats" aria-expanded="false">📊</button></span>
+      </div>
+
+      <div class="thermo" aria-hidden="true"><div class="thermo-fill" id="thermo"></div></div>
       <p class="big" id="status" aria-live="polite">I'm thinking of a number…</p>
       <div class="range" aria-hidden="true"><div class="range-fill" id="fill"></div></div>
       <p class="muted center" id="bounds">Between 1 and 100</p>
+
       <form class="row guess" id="form" autocomplete="off">
         <input id="guess" type="number" inputmode="numeric" placeholder="Your guess" aria-label="Your guess" required>
-        <button class="btn" type="submit">Guess</button>
+        <button class="btn" type="submit" id="go">Guess</button>
       </form>
-      <div class="row center-row"><span class="badge">Tries <b id="tries">0</b></span><button class="btn ghost" type="button" id="new">New number</button></div>
+      <div class="row center-row tries-row">
+        <span class="badge">Tries <b id="tries">0</b></span>
+        <span class="badge" id="leftBadge">Left <b id="left">∞</b></span>
+      </div>
+      <div class="row center-row actions">
+        <button class="btn ghost" type="button" id="hint">💡 Hint</button>
+        <button class="btn ghost" type="button" id="giveup">Give up</button>
+        <button class="btn ghost" type="button" id="new">New number</button>
+      </div>
       <ol class="history" id="history" aria-label="Your guesses"></ol>
+      <p class="muted center keys">Enter to guess · N for a new number</p>
     </section>
+
+    <section class="panel stats" id="stats" hidden aria-label="Your stats">
+      <div class="row spread"><h2>Your stats</h2><button class="btn ghost" type="button" id="resetStats">Reset</button></div>
+      <div class="stat-grid">
+        <div><b id="sPlayed">0</b><small>Played</small></div>
+        <div><b id="sWin">0%</b><small>Won</small></div>
+        <div><b id="sStreak">0</b><small>Streak</small></div>
+        <div><b id="sBestStreak">0</b><small>Best streak</small></div>
+        <div><b id="sAvg">—</b><small>Avg tries</small></div>
+      </div>
+      <p class="muted dist-title">Tries needed to win</p>
+      <div class="dist" id="dist"></div>
+    </section>
+    <div class="confetti" id="confetti" aria-hidden="true"></div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLUEPRINTS, blueprintWorkflow, coerceAppChoice, colourVars, defaultsFor, generateApp, matchBlueprint } from '../src/engine/blueprints';
+import { BLUEPRINTS, appForIdea, blueprintWorkflow, coerceAppChoice, colourVars, defaultsFor, generateApp, matchBlueprint } from '../src/engine/blueprints';
 import { quizBankFor, QUIZ_BANKS } from '../src/engine/blueprints/quizBank';
 import { validateWorkflow } from '../src/engine/validate';
 
@@ -34,7 +34,7 @@ describe('built-in app matching', () => {
     expect(ids('library management system with books and members')).toBeNull();
     expect(ids('a website to do my homework planning')).toBeNull();
     expect(ids('simple interest calculator')).toBeNull();
-    expect(ids('age calculator')).toBeNull();
+    expect(ids('age verification eligible to vote or not')).toBeNull();
     expect(ids('')).toBeNull();
   });
 
@@ -68,8 +68,11 @@ describe('built-in app generation', () => {
       expect(warnings).toEqual([]);
       expect(Object.keys(files).sort()).toEqual(['README.md', 'app.js', 'index.html', 'style.css']);
       for (const content of Object.values(files)) expect(content).not.toMatch(/__[A-Z_]{3,}__/);
-      expect(files['index.html']).toContain(`<title>My ${b.title}</title>`);
+      expect(files['index.html']).toContain(`<title>My ${b.title.replace(/&/g, '&amp;')}</title>`);
       expect(files['index.html']).toContain('src="app.js"');
+      // base styles + the app's own styles are really included
+      expect(files['style.css']).toContain('--accent');
+      expect(files['style.css'].length).toBeGreaterThan(3000);
       expect(() => new Function(files['app.js'])).not.toThrow();
       // every id the script looks up exists in the page
       for (const m of files['app.js'].matchAll(/\$\('#([\w-]+)'\)/g)) expect(files['index.html']).toContain(`id="${m[1]}"`);
@@ -109,5 +112,35 @@ describe('built-in app generation', () => {
     expect(coerceAppChoice({ id: 'nope' })).toBeUndefined();
     const c = coerceAppChoice({ id: 'tictactoe', accent: 'red;}', theme: 'x', options: { level: 'god', mode: '2p' } })!;
     expect(c).toEqual({ id: 'tictactoe', accent: '#2563eb', theme: 'auto', options: { mode: '2p', level: 'medium' } });
+  });
+});
+
+describe('round 7: apps asked for in the website builder', () => {
+  const id = (t: string) => appForIdea(t)?.blueprint.id ?? null;
+  it('the two reported prompts build the real apps', () => {
+    expect(id('build a Number Guessing Game App')).toBe('guess');
+    expect(id('I would build a Pomodoro Focus Timer. It keeps the layout clean, gives you plenty of room to practice styling, and teaches you how to make a webpage update dynamically in real time.')).toBe('timer');
+  });
+  it('recognises the new apps', () => {
+    const cases: [string, string][] = [
+      ['2048 game', 'g2048'], ['make a hangman game', 'hangman'], ['word guessing game', 'hangman'], ['guess the word', 'hangman'],
+      ['typing speed test', 'typing'], ['wpm test', 'typing'], ['flashcards app for science', 'flashcards'], ['habit tracker', 'habits'],
+      ['note taking app', 'notes'], ['sticky notes', 'notes'], ['weather app', 'weather'], ['dice roller', 'dice'], ['roll a dice', 'dice'],
+      ['tip calculator', 'tip'], ['split the bill', 'tip'], ['age calculator', 'age'], ['how old am i', 'age'],
+    ];
+    for (const [text, want] of cases) expect(id(text), text).toBe(want);
+  });
+  it('reads options from the request', () => {
+    expect(appForIdea('weather app for Mumbai in fahrenheit')?.options).toMatchObject({ city: 'Mumbai', units: 'f' });
+    expect(appForIdea('hard number guessing game 1 to 1000')?.options).toMatchObject({ max: 1000, level: 'hard' });
+    expect(appForIdea('pomodoro timer with 50 minute focus and 10 minute breaks')?.options).toMatchObject({ focus: 50, short: 10 });
+    expect(appForIdea('hangman with animals')?.options).toMatchObject({ topic: 'animals' });
+    expect(appForIdea('typing test 1 minute')?.options).toMatchObject({ seconds: 60 });
+  });
+  it('still leaves real websites and other calculators alone', () => {
+    expect(id('a website for my bakery with a menu')).toBeNull();
+    expect(id('a blog about the weather in india')).toBeNull();
+    expect(id('simple interest calculator')).toBeNull();
+    expect(id('number guessing game')).toBe('guess');
   });
 });

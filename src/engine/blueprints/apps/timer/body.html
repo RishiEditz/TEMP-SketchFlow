@@ -5,15 +5,54 @@
         <button type="button" data-mode="long">Long break</button>
         <button type="button" data-mode="stopwatch">Stopwatch</button>
       </div>
+      <label class="task" id="taskRow">
+        <span class="sr-only">What are you working on?</span>
+        <input id="task" type="text" maxlength="80" placeholder="What are you working on?" autocomplete="off">
+      </label>
       <div class="dial">
         <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" class="track"/><circle cx="60" cy="60" r="54" class="arc" id="arc"/></svg>
-        <div class="readout"><div class="time" id="time" aria-live="off">25:00</div><div class="muted" id="label">Focus</div></div>
+        <div class="readout">
+          <div class="time" id="time" aria-live="off">25:00</div>
+          <div class="muted" id="label">Focus</div>
+          <div class="dots" id="dots" aria-label="Sessions until the long break"></div>
+        </div>
       </div>
       <div class="row center">
-        <button class="btn" type="button" id="toggle">Start</button>
-        <button class="btn ghost" type="button" id="reset">Reset</button>
+        <button class="btn big-btn" type="button" id="toggle">Start</button>
+        <button class="btn ghost" type="button" id="reset" title="Reset (R)">Reset</button>
+        <button class="btn ghost" type="button" id="plus" title="Add one minute">+1 min</button>
+        <button class="btn ghost" type="button" id="skip" title="Skip to the next step (S)">Skip</button>
         <button class="btn ghost" type="button" id="lap" hidden>Lap</button>
       </div>
-      <p class="muted center small" id="sessions"></p>
       <ol class="laps" id="laps"></ol>
+      <p class="muted center keys">Space start / pause · R reset · S skip · 1–4 switch mode</p>
+    </section>
+
+    <section class="panel">
+      <div class="row spread">
+        <h2>Today</h2>
+        <button class="icon-btn" type="button" id="settingsBtn" aria-label="Timer settings" aria-expanded="false">⚙</button>
+      </div>
+      <div class="today">
+        <div><b id="tSessions">0</b><small>sessions</small></div>
+        <div><b id="tMinutes">0</b><small>minutes focused</small></div>
+        <div><b id="tStreak">0</b><small>day streak</small></div>
+      </div>
+      <div class="week" id="week" aria-label="Focus minutes, last 7 days"></div>
+      <ul class="log" id="log"></ul>
+
+      <form class="settings" id="settings" hidden>
+        <h3>Settings</h3>
+        <div class="grid3">
+          <label>Focus <span><input type="number" id="sFocus" min="1" max="180" required> min</span></label>
+          <label>Short break <span><input type="number" id="sShort" min="1" max="60" required> min</span></label>
+          <label>Long break <span><input type="number" id="sLong" min="1" max="90" required> min</span></label>
+        </div>
+        <label class="line">Long break after every <input type="number" id="sEvery" min="2" max="10" required> focus sessions</label>
+        <label class="line"><input type="checkbox" id="sAutoBreak"> Start breaks automatically</label>
+        <label class="line"><input type="checkbox" id="sAutoFocus"> Start the next focus session automatically</label>
+        <label class="line"><input type="checkbox" id="sSound"> Sound when time is up</label>
+        <label class="line"><input type="checkbox" id="sNotify"> Desktop notification when time is up</label>
+        <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="clearLog">Clear history</button></div>
+      </form>
     </section>

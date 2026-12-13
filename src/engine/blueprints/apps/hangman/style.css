@@ -1,0 +1,22 @@
+.gallows { display: block; width: min(220px, 70%); margin: 10px auto 0; }
+.gallows path, .gallows circle { fill: none; stroke: var(--fg); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.gallows .frame { stroke: var(--muted); }
+.gallows .part { opacity: 0; transition: opacity 0.25s; }
+.gallows .part.on { opacity: 1; animation: pop 0.25s ease both; transform-box: fill-box; transform-origin: center; }
+.gallows.lost .part { stroke: var(--bad); }
+.word { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 18px 0 6px; font-size: 1.7rem; font-weight: 800; letter-spacing: 0.04em; min-height: 2.4rem; }
+.word span { width: 1.25em; text-align: center; border-bottom: 3px solid var(--border); }
+.word span.space { border: 0; width: 0.6em; }
+.word span.shown { border-color: var(--accent); animation: pop 0.25s ease both; }
+.word span.missed { color: var(--bad); border-color: var(--bad); }
+.center { text-align: center; }
+.center-row { justify-content: center; margin-top: 12px; }
+.keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
+.keys button {
+  min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+  font: inherit; font-weight: 700; cursor: pointer; transition: transform 0.12s, background 0.2s;
+}
+.keys button:active { transform: scale(0.94); }
+.keys button.hit { background: var(--good); border-color: var(--good); color: #fff; }
+.keys button.miss { background: transparent; color: var(--muted); text-decoration: line-through; opacity: 0.55; }
+.keys button:disabled { cursor: default; }

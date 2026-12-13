@@ -1,0 +1,18 @@
+.live { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0 12px; text-align: center; }
+.live div { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 10px 6px; display: grid; }
+.live b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.live span { color: var(--muted); font-size: 0.78rem; }
+.passage {
+  font-size: 1.15rem; line-height: 1.75; padding: 14px 16px; border-radius: 14px; background: var(--bg);
+  border: 1px solid var(--border); margin-bottom: 10px; max-height: 9.5em; overflow: hidden; user-select: none; color: var(--muted);
+}
+.passage .ok { color: var(--fg); }
+.passage .bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); border-radius: 3px; }
+.passage .cur { box-shadow: inset 2px 0 0 var(--accent); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { box-shadow: inset 2px 0 0 transparent; } }
+textarea { resize: none; font-size: 1rem; }
+.center-row { justify-content: center; margin-top: 12px; }
+.result { text-align: center; }
+.big-num { font-size: 1.4rem; margin: 2px 0; }
+.big-num b { font-size: 3rem; color: var(--accent); }
+.history { text-align: left; margin: 12px 0 0; padding-left: 20px; color: var(--muted); font-size: 0.9rem; }

@@ -11,6 +11,8 @@ import { errorMessage } from '../../lib/utils';
 import { AppPreview } from '../AppPreview';
 import { Button, Callout } from '../ui';
 import { Understood } from './Understood';
+import { appForIdea } from '../../engine/blueprints';
+import { AppGate } from './AppGate';
 
 export function SitePlanCard({ idea, compact }: { idea: string; compact?: boolean }) {
   const [extra, setExtra] = useState('');
@@ -27,11 +29,16 @@ export function SitePlanCard({ idea, compact }: { idea: string; compact?: boolea
     }
   }, [deferred]);
 
+  const [siteOnly, setSiteOnly] = useState(false);
+  const appMatch = useMemo(() => (siteOnly ? null : appForIdea(idea)), [idea, siteOnly]);
+
   const create = async () => {
     if (!built.plan) return;
     setBusy(true); setError(null);
     try { await createSiteProject(planFromIdea(full), full); } catch (e) { setError(errorMessage(e)); setBusy(false); }
   };
+
+  if (appMatch) return <AppGate match={appMatch} text={idea} onWebsite={() => setSiteOnly(true)} compact={compact} />;
 
   return (
     <div className="space-y-3">

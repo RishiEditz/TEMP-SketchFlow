@@ -1,0 +1,12 @@
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.span2 { grid-column: 1 / -1; }
+.center { text-align: center; }
+.small { font-size: 0.85rem; }
+.age { text-align: center; font-size: 1.05rem; margin: 4px 0 16px; color: var(--muted); }
+.age b { font-size: 2.3rem; color: var(--fg); margin: 0 2px 0 6px; letter-spacing: -0.03em; }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.facts div { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.facts small { display: block; color: var(--muted); font-size: 0.75rem; }
+.facts b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.bday { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--accent-soft); text-align: center; font-weight: 650; }
+@media (max-width: 380px) { .grid2 { grid-template-columns: 1fr; } }

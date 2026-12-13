@@ -1,0 +1,19 @@
+    <section class="panel">
+      <form id="form" class="grid2">
+        <label>Date of birth<input id="dob" type="date" required></label>
+        <label>Age on<input id="on" type="date"></label>
+        <button class="btn block span2" type="submit">Calculate age</button>
+      </form>
+    </section>
+    <section class="panel result" id="result" hidden>
+      <p class="muted small center">Your age</p>
+      <p class="age"><b id="y">0</b> years <b id="m">0</b> months <b id="d">0</b> days</p>
+      <div class="facts">
+        <div><small>Total months</small><b id="tm"></b></div>
+        <div><small>Total weeks</small><b id="tw"></b></div>
+        <div><small>Total days</small><b id="td"></b></div>
+        <div><small>Total hours</small><b id="th"></b></div>
+      </div>
+      <div class="bday" id="bday"></div>
+      <p class="muted small center" id="extra"></p>
+    </section>

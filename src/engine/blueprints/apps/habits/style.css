@@ -1,0 +1,37 @@
+.today { display: flex; align-items: center; gap: 16px; }
+.ring { position: relative; width: 84px; height: 84px; flex-shrink: 0; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 10; }
+.ring .track { stroke: var(--bg); }
+.ring .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 326.7; stroke-dashoffset: 326.7; transition: stroke-dashoffset 0.5s cubic-bezier(.2,.8,.2,1); }
+.ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; }
+.today-title { font-size: 1.15rem; font-weight: 750; margin: 2px 0; }
+.today p { margin: 0; }
+.small { font-size: 0.85rem; }
+.add { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; margin: 18px 0 10px; }
+.emoji-in { text-align: center; font-size: 1.2rem; padding: 8px 4px; }
+.week-head, .days { display: grid; grid-template-columns: repeat(7, 34px); gap: 6px; justify-content: end; }
+.week-head { font-size: 0.72rem; color: var(--muted); text-align: center; padding-right: 40px; margin-bottom: 4px; }
+.week-head span.now { color: var(--accent); font-weight: 800; }
+.habits { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.habits li { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); animation: rise 0.25s ease both; }
+.habit-name { flex: 1; min-width: 0; }
+.habit-name b { display: block; overflow-wrap: anywhere; }
+.habit-name span { color: var(--muted); font-size: 0.8rem; }
+.day {
+  width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: transparent; font-weight: 800; transition: transform 0.12s, background 0.2s;
+}
+.day:active { transform: scale(0.9); }
+.day.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); animation: pop 0.22s ease both; }
+.day.today { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+.del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 6px; border-radius: 8px; }
+.del:hover { color: var(--bad); }
+.empty { text-align: center; color: var(--muted); padding: 22px 0; border: 1px dashed var(--border); border-radius: 14px; }
+@media (max-width: 460px) {
+  .habits li { flex-wrap: wrap; }
+  .habit-name { flex-basis: calc(100% - 50px); }
+  .days { grid-template-columns: repeat(7, 1fr); width: 100%; }
+  .day { width: 100%; }
+  .week-head { display: none; }
+}

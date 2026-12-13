@@ -1,13 +1,40 @@
-.big { text-align: center; font-size: 1.3rem; font-weight: 750; margin: 22px 0 14px; min-height: 1.6em; }
-.big.hot { color: var(--bad); } .big.cold { color: #2563eb; } .big.win { color: var(--good); animation: pop 0.4s; }
+.level-row { margin-top: 10px; }
+.big { text-align: center; font-size: 1.3rem; font-weight: 750; margin: 14px 0 14px; min-height: 1.6em; }
+.big.boiling, .big.hot { color: var(--bad); } .big.warm { color: #ea580c; } .big.cool { color: #0891b2; } .big.cold { color: #2563eb; }
+.big.win { color: var(--good); animation: pop 0.4s; } .big.lose { color: var(--bad); animation: shake 0.35s; }
+.thermo { height: 6px; margin-top: 18px; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #0891b2, #eab308, #ea580c, #dc2626); opacity: 0.25; position: relative; }
+.thermo-fill { position: absolute; top: -4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--card); border: 3px solid var(--fg); left: 0; transition: left 0.4s, opacity 0.3s; opacity: 0; }
+.thermo.on { opacity: 1; } .thermo.on .thermo-fill { opacity: 1; }
 .range { height: 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; position: relative; }
 .range-fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 999px; transition: left 0.35s, width 0.35s; }
 .center { text-align: center; margin: 8px 0 14px; font-size: 0.9rem; }
 .guess { flex-wrap: nowrap; }
-.guess input { flex: 1; font-size: 1.15rem; text-align: center; }
+.guess input { flex: 1; min-width: 0; font-size: 1.15rem; text-align: center; }
 .guess.shake { animation: shake 0.3s; }
-.center-row { justify-content: center; margin-top: 14px; }
+.center-row { justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+.tries-row .badge.low b { color: var(--bad); }
 .history { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.history li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 0.85rem; font-weight: 600; }
+.history li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 0.85rem; font-weight: 600; animation: rise 0.25s; }
 .history li.up::after { content: ' ↑'; color: var(--muted); } .history li.down::after { content: ' ↓'; color: var(--muted); }
+.history li.boiling, .history li.hot { border-color: var(--bad); } .history li.warm { border-color: #ea580c; } .history li.cold { border-color: #2563eb; }
 .history li.ok { background: var(--good); color: #fff; border-color: var(--good); }
+.history li.hint { border-style: dashed; color: var(--muted); }
+.keys { font-size: 0.78rem; margin: 14px 0 0; }
+.stats h2 { margin: 0; font-size: 1.05rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; text-align: center; }
+.stat-grid b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.stat-grid small { color: var(--muted); font-size: 0.72rem; }
+.dist-title { font-size: 0.82rem; margin: 16px 0 6px; }
+.dist { display: grid; gap: 5px; }
+.dist .bar { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; font-size: 0.8rem; }
+.dist .bar span:last-child { background: var(--accent); color: var(--on-accent); border-radius: 6px; padding: 2px 8px; min-width: 26px; text-align: right; font-weight: 700; transition: width 0.4s; }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; animation: fall 1.8s ease-in forwards; }
+@keyframes fall { to { transform: translateY(105vh) rotate(720deg); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+@media (max-width: 420px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } .seg button { padding-inline: 8px; } }
+
+.best-row { gap: 6px; flex-wrap: nowrap; align-items: center; }
+.actions { gap: 6px; }
+.actions .btn { padding: 8px 12px; font-size: 0.88rem; }
+.seg[aria-label="Range"] { flex-wrap: wrap; }

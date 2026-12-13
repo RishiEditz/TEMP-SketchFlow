@@ -1,12 +1,45 @@
 .wide { display: flex; width: 100%; }
 .wide button { flex: 1; padding: 8px 4px; font-size: 0.85rem; }
-.dial { position: relative; width: min(280px, 78vw); aspect-ratio: 1; margin: 22px auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.task { display: block; margin-top: 14px; }
+.task input { width: 100%; text-align: center; }
+.dial { position: relative; width: min(270px, 74vw); aspect-ratio: 1; margin: 18px auto; }
 .dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .dial circle { fill: none; stroke-width: 7; }
 .dial .track { stroke: var(--bg); }
-.dial .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 339.3; stroke-dashoffset: 0; transition: stroke-dashoffset 0.3s linear; }
-.readout { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.dial .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 339.3; stroke-dashoffset: 0; transition: stroke-dashoffset 0.3s linear, stroke 0.3s; }
+body[data-mode="short"] .dial .arc, body[data-mode="long"] .dial .arc { stroke: var(--good); }
+.readout { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 2px; }
 .time { font-size: clamp(2.6rem, 14vw, 3.6rem); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.center { justify-content: center; text-align: center; }
-.small { font-size: 0.88rem; margin-top: 14px; }
+.dots { display: flex; gap: 5px; justify-content: center; margin-top: 6px; min-height: 8px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--accent); }
+.dots i.on { background: var(--accent); }
+.center { justify-content: center; text-align: center; flex-wrap: wrap; }
+.big-btn { min-width: 110px; }
+.running .big-btn { animation: none; }
+.keys { font-size: 0.78rem; margin: 14px 0 0; }
 .laps { margin: 10px auto 0; max-width: 280px; padding-left: 22px; font-variant-numeric: tabular-nums; display: grid; gap: 4px; }
+h2 { margin: 0; font-size: 1.05rem; } h3 { margin: 0 0 10px; font-size: 0.95rem; }
+.today { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; text-align: center; }
+.today b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.today small { color: var(--muted); font-size: 0.75rem; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 92px; margin-top: 16px; }
+.week .d { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; font-size: 0.7rem; color: var(--muted); }
+.week .b { width: 100%; max-width: 26px; background: var(--accent-soft); border-radius: 6px 6px 3px 3px; min-height: 3px; transition: height 0.4s; }
+.week .today-bar .b { background: var(--accent); }
+.log { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.log li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.86rem; animation: rise 0.25s; }
+.log li span:last-child { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.log .empty { justify-content: center; color: var(--muted); border-style: dashed; }
+.settings { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.grid3 label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.grid3 span { display: flex; align-items: center; gap: 4px; color: var(--fg); }
+.grid3 input { width: 100%; min-width: 0; }
+.line { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; flex-wrap: wrap; }
+.line input[type="number"] { width: 64px; }
+@media (max-width: 420px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+
+.settings label.line { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.settings label.line input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.settings .grid3 label { font-weight: 600; }
