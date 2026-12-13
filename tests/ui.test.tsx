@@ -5,7 +5,7 @@
 //  • router navigation does not re-render when the location has not changed.
 import 'fake-indexeddb/auto';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useApp } from '../src/store/app';
 import { resetNavigationGuards } from '../src/lib/router';
 
@@ -217,5 +217,34 @@ describe('accessibility (axe-core, real DOM)', () => {
     const { default: FlowEditor } = await import('../src/pages/FlowEditor');
     render(<FlowEditor />);
     await audit('flow editor');
+  });
+});
+
+describe('the assistant asks before it guesses', () => {
+  beforeEach(async () => { await useApp.getState().init(); });
+  afterEach(() => cleanup());
+
+  it('a vague request gets one question with one-tap answers, and the answers move it on', async () => {
+    const { default: Assistant } = await import('../src/pages/Assistant');
+    const view = render(<Assistant />);
+    const box = view.container.querySelector('textarea') as HTMLTextAreaElement;
+    const form = box.closest('form')!;
+    const chipEls = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-ask-chip]'));
+    const chips = () => chipEls().map((b) => b.textContent);
+    fireEvent.change(box, { target: { value: 'I want an app' } });
+    await act(async () => { fireEvent.submit(form); });
+    expect(chips()).toContain('Track something (money, habits, tasks)');
+
+    // Tap answers instead of typing: each one continues the same conversation.
+    await act(async () => { chipEls()[0].click(); });
+    await waitFor(() => expect(chips()).toContain('Just me'));
+    await act(async () => { chipEls()[0].click(); });
+    await new Promise((r) => setTimeout(r, 200));
+    await act(async () => { chipEls()[0].click(); });
+    // Enough answered: it says what it understood and hands over to the planner — it does NOT jump
+    // into an arbitrary built-in app.
+    await waitFor(() => expect(view.container.textContent).toMatch(/Got it —/));
+    expect(view.container.textContent).toMatch(/Make a flowchart/);
+    expect(view.container.textContent).not.toMatch(/Create Habit Tracker|Create Expense Tracker/);
   });
 });

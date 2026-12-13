@@ -26,6 +26,7 @@ import { createFlowFromChat } from '../lib/chatFlow';
 import { navigate } from '../lib/router';
 import { openSiteBuilder } from '../lib/ideaHandoff';
 import { useApp } from '../store/app';
+import { nextQuestion, pendingAsk, summariseAnswers } from '../ai/clarify';
 
 const EXAMPLES = [
   'A website for my bakery with a menu, gallery and contact form.',
@@ -51,12 +52,23 @@ export default function Assistant() {
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const loadedFor = useRef<string | null>(null);
+  // Counts local changes to the conversation. Reading a stored chat is asynchronous, so on a slow
+  // device it can finish *after* the user has already started typing; without this counter the late
+  // load would wipe what they had just written.
+  const localEdits = useRef(0);
 
   // Load the open chat (a brand-new session chat is simply empty).
   useEffect(() => {
     loadedFor.current = null;
     let cancelled = false;
-    void loadChat(chatId).then((c) => { if (!cancelled) { setMessages(c?.messages ?? []); loadedFor.current = chatId; } }).catch(() => { loadedFor.current = chatId; });
+    const editsAtStart = localEdits.current;
+    void loadChat(chatId)
+      .then((c) => {
+        if (cancelled) return;
+        if (localEdits.current === editsAtStart) setMessages(c?.messages ?? []);
+        loadedFor.current = chatId;
+      })
+      .catch(() => { loadedFor.current = chatId; });
     return () => { cancelled = true; };
   }, [chatId]);
   useEffect(() => {
@@ -86,6 +98,7 @@ export default function Assistant() {
   const send = async (textIn?: string) => {
     const text = (textIn ?? input).trim();
     if (!text || busy) return;
+    localEdits.current += 1;
     setInput('');
     const userMsg: ChatMessage = { id: uid('m'), role: 'user', content: text.slice(0, 4000), at: Date.now() };
     const history = [...messages, userMsg];
@@ -95,12 +108,38 @@ export default function Assistant() {
       // A named game or tool ("tic tac toe", "expense tracker") is answered straight away with the
       // complete built-in app — playable in the chat. Questions about it still go to the guide / model.
       const asksHow = /^(?:how|what|why|when|where|who|which|explain|tell\s+me|is|does|do)\b/i.test(text);
-      const app = asksHow ? null : appForIdea(text);
+      // While a clarification question is open, the reply is an answer — not a new built-in app
+      // request. ("Track something (money…)" must not jump straight to the habit tracker.)
+      const pending = pendingAsk(messages);
+      const app = asksHow || pending ? null : appForIdea(text);
       if (app) {
         track('feature', `assistant.app.${app.blueprint.id}`);
         const b = app.blueprint;
         const content = `**${b.title}** — I can build the complete ${b.kind} for you right now. ${b.summary}\n\nIt comes with: ${b.features.slice(0, 4).join(', ').toLowerCase()}. Try it in the live preview below, change the name, colour or options, then press **Create ${b.title}**. A flowchart of how it works is included.`;
         setMessages((m) => [...m, { id: uid('m'), role: 'assistant', content, at: Date.now(), source: 'rules', appIdea: text.slice(0, 2000) }]);
+        return;
+      }
+      // A vague request ("I want an app", "something for my shop") gets one specific question with
+      // one-tap answers instead of a guessed plan. Answering it adds the detail and continues.
+      const asksNothing = /^(?:\d+|yes|yeah|no|nope)\b/i.test(text);
+      const vague = !asksHow && !pending && !asksNothing && text.split(/\s+/).length <= 6 && !appForIdea(text) && !isPersonalSite(text) && !isBusinessWebsite(text) && wantsSiteOrApp(text);
+      if (vague || pending) {
+        const source = pending ? `${pending.source}\n${text}` : text;
+        // Ask the next missing detail (never repeating one that was already answered).
+        const ask = nextQuestion(source);
+        if (ask) {
+          track('feature', 'assistant.clarify');
+          const content = pending
+            ? `Thanks — I've noted that. ${ask.question}`
+            : `Happy to build that. One thing first, so the plan fits: **${ask.question}**`;
+          setMessages((m) => [...m, { id: uid('m'), role: 'assistant', content, at: Date.now(), source: 'rules', ask: { question: ask.question, chips: ask.chips, source: source.slice(0, 3000) } }]);
+          return;
+        }
+        // Everything answered: say what was understood, then let the user choose what to build
+        // (the plan card below shows the recommended technology) instead of picking an app for them.
+        const understood = summariseAnswers(source);
+        track('feature', 'assistant.clarified');
+        setMessages((m) => [...m, { id: uid('m'), role: 'assistant', content: `${understood ? `${understood}\n\n` : ''}That is enough to start. Choose **Make a flowchart** for step-by-step logic, or **Build it as a flowchart** for pages and buttons.`, at: Date.now(), source: 'rules' }]);
         return;
       }
       // A website (portfolio, bakery, gym …) is drafted straight away with a live preview. A reply right
@@ -228,7 +267,7 @@ export default function Assistant() {
                     {m.links.map((l) => <Button key={l.path} size="sm" icon={<ArrowRight className="h-4 w-4" />} onClick={() => navigate(l.path)}>{l.label}</Button>)}
                   </div>
                 )}
-                {m.role === 'assistant' && m.id === lastAssistantId && !busy && m.content && !m.links && !m.appIdea && !m.siteIdea && ideaText.trim() && (
+                {m.role === 'assistant' && m.id === lastAssistantId && !busy && m.content && !m.links && !m.appIdea && !m.siteIdea && !m.ask && ideaText.trim() && (
                   <div className="flex flex-wrap gap-1.5">
                     {isSite && <Button size="sm" variant="primary" icon={<LayoutTemplate className="h-4 w-4" />} onClick={() => openSiteBuilder(ideaText)}>Build it as a flowchart</Button>}
                     <Button size="sm" variant={isSite ? 'secondary' : 'primary'} icon={<Workflow className="h-4 w-4" />} loading={!!flowBusy} onClick={() => void makeFlow()}>{flowBusy ?? 'Make a flowchart'}</Button>
@@ -239,6 +278,13 @@ export default function Assistant() {
                   return match ? <Card className="p-4"><AppPlan key={m.id} match={match} sourceText={m.appIdea} compact /></Card> : null;
                 })()}
                 {m.siteIdea && m.id === lastSiteId && <Card className="p-3 sm:p-4"><SitePlanCard key={m.id} idea={m.siteIdea} compact /></Card>}
+                {m.ask && m.id === lastAssistantId && !busy && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {m.ask.chips.map((c) => (
+                      <button key={c} type="button" data-ask-chip onClick={() => void send(c)} className="rounded-full border border-accent-600 px-3 py-1.5 text-[12px] font-medium text-accent-700 hover:bg-accent-50 dark:text-accent-300 dark:hover:bg-accent-950/40">{c}</button>
+                    ))}
+                  </div>
+                )}
                 {m.card && m.id === lastCardId && (
                   <Card className="p-4">
                     <div className="mb-3 text-sm font-semibold">Project plan</div>

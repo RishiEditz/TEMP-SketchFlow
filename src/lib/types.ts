@@ -55,6 +55,8 @@ export interface ChatMessage {
   appIdea?: string;
   /** A website idea answered with a live site preview (SitePlanCard). */
   siteIdea?: string;
+  /** A clarification question with one-tap answers (from the built-in planner, no model). */
+  ask?: { question: string; chips: string[]; source: string };
   /** In-app shortcuts shown under a help answer. */
   links?: Array<{ label: string; path: string }>;
   error?: boolean;
