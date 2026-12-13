@@ -31,12 +31,15 @@ jobs:
       # Forks ship with Pages switched off; the workflow's own token carries
       # pages: write (above), so it can turn the site on before deploying.
       - name: Ensure GitHub Pages is enabled
-        env: { GH_TOKEN: '{{ github.token }}' }
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then
             echo "GitHub Pages is already enabled."
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+            out=$(gh api -X POST "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow 2>&1) || {
+              echo "::error::Pages enable failed: $out"
+              exit 1
+            }
           fi
       - id: deployment
         uses: actions/deploy-pages@v4
