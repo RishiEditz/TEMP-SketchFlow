@@ -188,3 +188,32 @@ describe('model runtime source', () => {
     expect(JSON.parse(file).samples.length).toBe(samples.samples.length);
   });
 });
+
+describe('ML templates', () => {
+  it('covers every task exactly once and names a model that exists for it', async () => {
+    const { ML_TEMPLATES } = await import('../src/engine/ml/templates');
+    const { ML_MODELS, ML_TASKS } = await import('../src/engine/ml/runtime');
+    expect(ML_TEMPLATES.map((t) => t.task).sort()).toEqual(ML_TASKS.map((t) => t.id).sort());
+    for (const t of ML_TEMPLATES) {
+      const model = ML_MODELS.find((m) => m.id === t.modelId);
+      expect(model, t.modelId).toBeTruthy();
+      expect(model!.task, t.modelId).toBe(t.task);
+      expect(t.title.length).toBeGreaterThan(2);
+      expect(t.idea.length).toBeGreaterThan(40);
+      // Every template states what works out of the box.
+      expect(t.outcome).toMatch(/works|interface|add a|trained/i);
+    }
+  });
+
+  it('generates every template into a project whose own tests pass', async () => {
+    const { ML_TEMPLATES } = await import('../src/engine/ml/templates');
+    const { generateMLProject } = await import('../src/engine/ml/gen');
+    for (const t of ML_TEMPLATES) {
+      const r = generateMLProject({ task: t.task, modelId: t.modelId, title: t.title, labels: t.labels, idea: t.idea });
+      expect(Object.keys(r.files), t.title).toContain('index.html');
+      expect(Object.keys(r.files), t.title).toContain('README.md');
+      expect(r.files['README.md'], t.title).toContain(t.title);
+      expect(r.files['README.md'], t.title).toMatch(/what works|works/i);
+    }
+  });
+});

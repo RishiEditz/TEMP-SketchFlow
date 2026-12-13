@@ -6,6 +6,7 @@ import { useApp } from '../store/app';
 import { ML_MODELS, ML_TASKS } from '../engine/ml/runtime';
 import type { MLModelOption, MLTask } from '../engine/ml/runtime';
 import { generateMLProject } from '../engine/ml/gen';
+import { ML_TEMPLATES, templatesFor } from '../engine/ml/templates';
 import { generateForCurrent } from '../lib/actions';
 import { AppPreview } from '../components/AppPreview';
 import { Badge, Button, Callout, Card, CardHeader, Field, Input, PageHeader, Select } from '../components/ui';
@@ -49,7 +50,8 @@ export default function MLBuilder() {
     setError(null);
     try {
       const name = title.trim() || taskInfo.title;
-      const choice = { task, modelId: model.id, title: name, labels: labelList.length ? labelList : undefined };
+      const template = ML_TEMPLATES.find((t) => t.task === task);
+      const choice = { task, modelId: model.id, title: name, labels: labelList.length ? labelList : undefined, idea: template?.idea };
       const result = generateMLProject({ ...choice, title: name });
       const p = await createProject({ name, description: `${taskInfo.title}. ${model.note}`, stack: 'html' });
       // Files and settings are written before the project record is saved, so a reload or a closed
@@ -84,6 +86,15 @@ export default function MLBuilder() {
     if (!r.ok) { setError(r.kind === 'invalid' ? r.messages.join(' ') : r.message); return; }
     setError(null);
     toast({ kind: 'success', text: `Rebuilt ${Object.keys(r.result.files).length} files from your settings.` });
+  };
+
+  // A template fills the task, model, title and labels; nothing is created until the user agrees.
+  const applyTemplate = (t: (typeof ML_TEMPLATES)[number]) => {
+    setTask(t.task);
+    setModelId(t.modelId);
+    setTitle(t.title);
+    setLabels((t.labels ?? []).join(', '));
+    setError(null);
   };
 
   const changeTask = (next: MLTask) => {
@@ -141,6 +152,22 @@ export default function MLBuilder() {
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Machine learning app" subtitle="Choose what the model should do. You get a complete project: interface, inference pipeline, shipped weights where available, tests and setup instructions." />
       <div className="space-y-4">
+        <Card>
+          <CardHeader title="Start from a template" subtitle="Each one becomes a complete project — interface, pipeline, tests and instructions. Works without AI or a network." />
+          <div className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
+            {templatesFor().map((t) => (
+              <button
+                key={t.task}
+                type="button"
+                onClick={() => applyTemplate(t)}
+                className={cx('rounded-lg border p-2.5 text-left text-[12px] transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800', task === t.task ? 'border-neutral-900 dark:border-neutral-100' : 'border-neutral-200 dark:border-neutral-700')}
+              >
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold"><span aria-hidden>{t.emoji}</span>{t.title}</div>
+                <div className="mt-0.5 text-neutral-500">{t.summary}</div>
+              </button>
+            ))}
+          </div>
+        </Card>
         <Card>
           <CardHeader title="1. What should it do?" icon={<Brain className="h-4 w-4" />} />
           <div className="grid gap-2 p-3 sm:grid-cols-2">
