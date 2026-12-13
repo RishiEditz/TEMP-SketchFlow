@@ -234,3 +234,16 @@ describe('low-end performance budget (fail loudly if generation gets slow)', () 
     expect(Object.keys(useApp.getState().current!.files).length).toBe(200);
   });
 });
+
+describe('downloads never hand out stale work', () => {
+  it('whenSaved reports a failed save instead of pretending', async () => {
+    await useApp.getState().init();
+    await useApp.getState().createProject({ name: 'Stale check', stack: 'html' });
+    expect(await useApp.getState().whenSaved()).toBe(true);
+    // A failed save is recorded (simulating a full/blocked store) and reported to the caller.
+    useApp.setState({ saveState: 'error', saveError: 'Storage is full.' });
+    expect(await useApp.getState().whenSaved()).toBe(false);
+    useApp.setState({ saveState: 'saved', saveError: undefined });
+    expect(await useApp.getState().whenSaved()).toBe(true);
+  });
+});

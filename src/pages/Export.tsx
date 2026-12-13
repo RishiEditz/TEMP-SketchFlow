@@ -31,7 +31,8 @@ export default function ExportPage() {
     setBusy(label);
     try {
       // Finish any pending save first: the exported copy must be exactly what is on screen.
-      await useApp.getState().whenSaved();
+      const saved = await useApp.getState().whenSaved();
+      if (!saved) throw new Error('Your latest edits could not be saved, so the download was stopped to avoid giving you an out-of-date file. Check storage in Settings and try again.');
       const r = await fn();
       toast({ kind: r.ok ? 'success' : 'error', text: r.message });
       if (r.ok) track('feature', `export.${label}`);

@@ -42,7 +42,8 @@ interface AppState {
   /** Writes the current project now; resolves true when it is safely stored. */
   saveNow(): Promise<boolean>;
   /** Waits until no save is running (used before switching or closing a project). */
-  whenSaved(): Promise<void>;
+  /** Resolves true when everything is on disk, false when a save failed (saveError says why). */
+  whenSaved(): Promise<boolean>;
   deleteProject(id: string): Promise<void>;
   duplicateProject(id: string): Promise<void>;
   importProjectObject(p: unknown): Promise<Project>;
@@ -296,6 +297,7 @@ export const useApp = create<AppState>((set, get) => {
       const { saveState } = get();
       if (saveState === 'unsaved' || saveState === 'saving') await get().saveNow();
       while (get().pendingSaves > 0) await new Promise((r) => setTimeout(r, 15));
+      return get().saveState !== 'error' && !get().saveError;
     },
 
     async deleteProject(id) {

@@ -143,6 +143,12 @@ export default function CodeEditor() {
 
   const download = async () => {
     try {
+      // Never download an archive that is missing the newest edits.
+      const saved = await useApp.getState().whenSaved();
+      if (!saved) {
+        toast({ kind: 'error', text: 'Your latest edits could not be saved, so the download was stopped to avoid giving you an out-of-date file. Check storage in Settings and try again.' }, 9000);
+        return;
+      }
       const blob = await buildZip(project);
       const r = await saveFile(`${slugify(project.name) || 'project'}.zip`, blob, 'application/zip');
       toast({ kind: r.ok ? 'success' : 'error', text: r.message });
