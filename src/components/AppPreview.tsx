@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Monitor, RotateCcw, Smartphone } from 'lucide-react';
 import { buildWebPreview } from '../run/preview';
+import { missingDependencies } from '../run/bundle';
 import { errorMessage } from '../lib/utils';
 import { Button, Spinner } from './ui';
 
@@ -14,6 +15,9 @@ export function AppPreview({ files, className, title = 'App preview', label = 'L
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState(true);
   const [reset, setReset] = useState(0);
+  // Packages the sandbox cannot install (anything beyond React) are reported instead of a blank frame.
+  const deps = useRef(missingDependencies(files));
+  deps.current = missingDependencies(files);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +61,9 @@ export function AppPreview({ files, className, title = 'App preview', label = 'L
           <Button size="sm" variant={!phone ? 'subtle' : 'ghost'} icon={<Monitor className="h-4 w-4" />} onClick={() => setPhone(false)} aria-label="Full width" />
         </div>
       </div>
+      {deps.current.message && (
+        <p className="border-b border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{deps.current.message}</p>
+      )}
       {error && <p className="p-3 text-sm text-red-600">Preview failed: {error}</p>}
       <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-neutral-100 p-2 dark:bg-neutral-950">
         {nonce === 0 && !error && <div className="flex items-center gap-2 p-6 text-sm text-neutral-500"><Spinner /> Building…</div>}
