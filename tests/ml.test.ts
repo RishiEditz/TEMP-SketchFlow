@@ -199,7 +199,7 @@ describe('ML templates', () => {
       expect(model, t.modelId).toBeTruthy();
       expect(model!.task, t.modelId).toBe(t.task);
       expect(t.title.length).toBeGreaterThan(2);
-      expect(t.idea.length).toBeGreaterThan(40);
+      expect(t.idea?.length ?? 0).toBeGreaterThan(40);
       // Every template states what works out of the box.
       expect(t.outcome).toMatch(/works|interface|add a|trained/i);
     }
