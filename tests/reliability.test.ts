@@ -158,3 +158,31 @@ describe('ZIP export', () => {
     expect(names).toContain('empty/sketchflow-project.json');
   });
 });
+
+describe('a new website project is usable immediately', () => {
+  it('stores the plan, its flowchart and a working build in one save', async () => {
+    const { createSiteProject } = await import('../src/lib/siteProject');
+    const { planFromIdea } = await import('../src/engine/site/suggest');
+    await useApp.getState().init();
+    const idea = 'A website for my bakery called Sweet Crumbs, with a menu and contact page';
+    await createSiteProject(planFromIdea(idea), idea, { open: false });
+    const p = useApp.getState().current!;
+    expect(p.site?.pages.length).toBeGreaterThan(1);
+    expect(p.workflow.nodes.length).toBeGreaterThan(0);
+    expect(Object.keys(p.files)).toEqual(expect.arrayContaining(['index.html', 'app.js', 'styles.css']));
+    expect(p.files['index.html']).toContain('Sweet Crumbs');
+    expect(p.generatedAt).toBeTypeOf('number');
+    // Already on disk, not only in memory.
+    const { dbGet } = await import('../src/lib/db');
+    const stored = await dbGet<{ files: Record<string, string> }>('projects', p.id);
+    expect(Object.keys(stored?.files ?? {})).toContain('index.html');
+  });
+
+  it('marks an app idea as an app (bottom navigation) and a website idea as a website', async () => {
+    const { planFromIdea } = await import('../src/engine/site/suggest');
+    expect(planFromIdea('an app to track my expenses').kind).toBe('app');
+    expect(planFromIdea('a website for my bakery').kind).toBe('website');
+    expect(planFromIdea('a portfolio website about me, my projects and skills').kind).toBe('website');
+    expect(planFromIdea('a dashboard to manage inventory and users').kind).toBe('app');
+  });
+});
