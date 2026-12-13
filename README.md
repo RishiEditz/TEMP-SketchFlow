@@ -67,6 +67,23 @@ Note: on the free plan Web3Forms refuses requests from server/data-centre IPs (s
 2. Optional: add the secret `VITE_WEB3FORMS_ACCESS_KEY` and the variable `VITE_APP_NAME`.
 3. `.github/workflows/pages.yml` builds and deploys on every push to `main`.
 
+## Offline use
+
+The production build registers a small service worker (`public/sw.js`). It caches the application
+shell and each file the app has actually loaded, so:
+
+- after one online visit, a reload with no connection opens SketchFlow normally (editor, flowchart,
+  code generation, preview and export all run on the device);
+- a page or asset that was never loaded shows a short "open SketchFlow once while online" message
+  instead of a browser error page;
+- requests to other origins (feedback, model downloads, Hugging Face) are never intercepted or cached;
+- a new deployment is picked up on the next visit — no stale-version traps, and unsaved work is saved
+  before any automatic reload.
+
+Tested in `tests/offline.test.ts` (install/activate, cache-first assets, offline navigation, origin
+isolation). The service worker is **not** registered in `npm run dev`, and browsers require HTTPS or
+`localhost` for it (both GitHub Pages and the Android/Windows shells qualify).
+
 ## Android (Capacitor)
 
 The `android/` project is already generated (`com.sketchflow.app`, min SDK 24). The package changed from `com.flowgenesis.app`, so the new APK installs as a separate app.
@@ -115,7 +132,7 @@ Desktop security:
 
 ## Tests
 
-`npm test` runs Vitest (215 tests: 214 run, plus 1 Django test that is skipped when Django isn't installed) and `npm run check` runs typecheck + lint + tests:
+`npm test` runs Vitest (219 tests: 218 run, plus 1 Django test that is skipped when Django isn't installed) and `npm run check` runs typecheck + lint + tests:
 
 - Engine: IR, expressions, NL→flowchart, validation and layout.
 - Generators: all 8 stacks produce complete projects, every JS/TS/JSX/JSON file parses, and all Python files `py_compile`. The generated Django app passes create/edit/delete through the test client. The generated Python CLI runs with piped input; the JS and TS CLIs run inside the in-app console runtime (add a record, save it); and the React bundle builds for the preview.
@@ -126,6 +143,7 @@ Desktop security:
 - Project import sanitisation and IndexedDB persistence.
 - Website builder: page/button/look parsing, generated sites in all three code types, and the flowchart editing operations (link pages, re-target an arrow, drop to create a linked page, delete a page and its buttons, action buttons, start arrow, tidy layout, positions surviving save/load).
 - Machine learning (16): the shipped digit weights really classify unseen samples (>85 % required; measured 98.7 %), an empty canvas returns a flat distribution instead of a confident guess, base64 weights decode losslessly, sentiment handles negation/neutral text, the text classifier is deterministic, retrieval refuses unmatched questions, and **all nine generated ML projects parse and pass the tests shipped inside them** (`node --check` + `node --test`).
+- Offline (4): the service worker really installs, caches, survives a reload with no network, and leaves other origins alone.
 - Reliability (13): save ordering (older writes cannot land last), the saved indicator only clears for the revision that was written, pending saves finish before switching or deleting, no-op updates create no revision, autosave, quota-error detection, backup/list/restore, import rejection of non-projects, damaged-record detection, and ZIP path safety.
 - UI (15, jsdom): a project-only deep link redirects **from an effect, exactly once**, without React render warnings; the error boundary recovers; the **generated digit application is executed end to end** (canvas pixels → preprocessing → classification → DOM output) with the shipped weights; clicking **Create the ML project** in the Machine Learning mode really generates and stores the files; and **every page mounts** (Dashboard, Assistant, New, Projects, Flow, Sketch, Code, Preview, Website, ML, Export, Settings, Feedback, About).
 

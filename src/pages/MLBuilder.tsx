@@ -51,13 +51,23 @@ export default function MLBuilder() {
       const name = title.trim() || taskInfo.title;
       const choice = { task, modelId: model.id, title: name, labels: labelList.length ? labelList : undefined };
       const result = generateMLProject({ ...choice, title: name });
-      const p = await createProject({
-        name,
-        description: `${taskInfo.title}. ${model.note}`,
-        stack: 'html',
-        requirements: { appType: 'static-site', features: taskInfo.summary ? [taskInfo.summary] : [], entities: [], summary: model.note, stackReason: model.provider === 'embedded' ? 'Runs in the browser with bundled weights; no build step.' : 'Runs in the browser; add the model file described in the README.' },
+      const p = await createProject({ name, description: `${taskInfo.title}. ${model.note}`, stack: 'html' });
+      // Files and settings are written before the project record is saved, so a reload or a closed
+      // tab never leaves an empty ML project behind.
+      updateProject({
+        files: result.files,
+        generatedAt: Date.now(),
+        filesEdited: false,
+        ml: { ...choice, title: p.name },
+        requirements: {
+          ...p.requirements,
+          appType: 'static-site',
+          features: taskInfo.summary ? [taskInfo.summary] : [],
+          summary: model.note,
+          stackReason: model.provider === 'embedded' ? 'Runs in the browser with bundled weights; no build step.' : 'Runs in the browser; add the model file described in the README.',
+        },
       });
-      updateProject({ files: result.files, generatedAt: Date.now(), filesEdited: false, ml: { ...choice, title: p.name } });
+      await useApp.getState().saveNow();
       for (const w of result.warnings) toast({ kind: 'warning', text: w }, 9000);
       track('feature', `ml.create.${task}`);
       toast({ kind: 'success', text: `Generated ${Object.keys(result.files).length} files.` });

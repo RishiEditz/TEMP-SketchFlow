@@ -150,5 +150,18 @@ CDN is blocked), so anything visual was not re-checked by hand. What *was* run i
 - **Fixed while testing:** `document.getElementById('main').scrollTo` crashed in environments
   without `scrollTo` (some embedded webviews); it now falls back to `scrollTop`.
 
+## Round 9 — offline, page mounts
+
+- `tests/offline.test.ts` (4): `public/sw.js` is executed in a VM with stubbed Cache Storage and
+  network. Install caches the shell and `preview.html`; activate deletes older cache versions;
+  assets are served from cache with the network down; an offline **navigation** returns the cached
+  app shell (so a reload works); an asset never seen before returns a 503 with a human message
+  instead of hanging; other origins, `sw.js` itself and non-GET requests are never intercepted.
+- `tests/ui.test.tsx` grew to 15: the Machine Learning mode's **Create the ML project** button is
+  clicked for real and the generated files (index/app/model/model-data/tests/README) are persisted,
+  then every page is mounted with a real project.
+- Verified with `vite preview` (production build): `/`, `/sw.js`, `/preview.html` and the emitted
+  chunks all return 200, so the worker is actually published by the build.
+
 Not verified in this round: any screenshot, real touch input on Android, a packaged Windows build,
 OCR accuracy on real photos, and the local WebLLM models.
