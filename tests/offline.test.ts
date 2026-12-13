@@ -1,7 +1,7 @@
 // The offline service worker, exercised for real: public/sw.js is loaded into a sandbox with a
 // stubbed Cache Storage and network, then installed, activated and asked for files while online and
 // then offline. This is the guarantee that "offline" is not just a claim in the README.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -169,5 +169,24 @@ describe('service worker (public/sw.js)', () => {
     const post = Object.assign(w.request(`${SCOPE}anything`), { method: 'POST' });
     expect(await w.dispatch('fetch', { request: post })).toBeUndefined();
     expect(w.requested.length).toBe(before); // no network traffic was generated either
+  });
+});
+
+describe('installable web app', () => {
+  it('ships a manifest whose icons and start page really exist', () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const manifest = JSON.parse(readFileSync(path.join(root, 'public', 'manifest.webmanifest'), 'utf8'));
+    expect(manifest.name).toBe('SketchFlow');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('./');
+    const sizes = manifest.icons.map((i: { sizes: string }) => i.sizes);
+    expect(sizes).toEqual(expect.arrayContaining(['192x192', '512x512']));
+    for (const icon of manifest.icons) {
+      expect(icon.src.startsWith('./'), icon.src).toBe(true);
+      expect(existsSync(path.join(root, 'public', icon.src.replace('./', ''))), icon.src).toBe(true);
+    }
+    // Linked from the app shell, otherwise browsers never offer to install it.
+    const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+    expect(html).toContain('manifest.webmanifest');
   });
 });

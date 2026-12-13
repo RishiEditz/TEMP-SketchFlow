@@ -84,6 +84,14 @@ Tested in `tests/offline.test.ts` (install/activate, cache-first assets, offline
 isolation). The service worker is **not** registered in `npm run dev`, and browsers require HTTPS or
 `localhost` for it (both GitHub Pages and the Android/Windows shells qualify).
 
+## Install as an app (PWA)
+
+The web build is installable: `public/manifest.webmanifest` declares the name, the standalone
+display mode, a `./` start URL that works under a GitHub Pages sub-path, 192/512 px icons, and
+shortcuts to New Project, the Website & App Builder and Machine Learning. It is linked from
+`index.html` and tested (`tests/offline.test.ts`). With the service worker above, the installed app
+also opens without a network. Browsers only offer installation over HTTPS (or `localhost`).
+
 ## Android (Capacitor)
 
 The `android/` project is already generated (`com.sketchflow.app`, min SDK 24). The package changed from `com.flowgenesis.app`, so the new APK installs as a separate app.
@@ -132,7 +140,7 @@ Desktop security:
 
 ## Tests
 
-`npm test` runs Vitest (233 tests: 232 run, plus 1 Django test that is skipped when Django isn't installed) and `npm run check` runs typecheck + lint + tests:
+`npm test` runs Vitest (234 tests: 233 run, plus 1 Django test that is skipped when Django isn't installed) and `npm run check` runs typecheck + lint + tests:
 
 - Engine: IR, expressions, NL→flowchart, validation and layout.
 - Generators: all 8 stacks produce complete projects, every JS/TS/JSX/JSON file parses, and all Python files `py_compile`. The generated Django app passes create/edit/delete through the test client. The generated Python CLI runs with piped input; the JS and TS CLIs run inside the in-app console runtime (add a record, save it); and the React bundle builds for the preview.
@@ -146,6 +154,7 @@ Desktop security:
 - Accessibility (3): **axe-core** runs against the real DOM of the app shell, the Machine Learning mode and the flowchart editor; no serious or critical violation is allowed (colour contrast is excluded because a DOM without layout cannot be measured). A sanity check confirmed the audit really does flag missing button names and image `alt` text.
 - Performance (2): generating all eight stacks, a full multi-page website and an ML project stays within a generous budget, and saving/opening a 200-file project does not stall.
 - Debugging (6): twelve real runtime errors (Python and JavaScript) are each explained with a concrete fix and the offending value quoted; unrecognised messages say so instead of guessing; the assistant's no-model planner is deterministic and refuses to invent a flowchart for an idea; the flowchart text hint distinguishes “ready”, “needs detail” and “needs steps”.
+- Installable (1 of the offline suite): the web app manifest exists, is linked from `index.html`, and every declared icon file is present at the declared size tags.
 - Offline (4): the service worker really installs, caches, survives a reload with no network, and leaves other origins alone.
 - Reliability (18): save ordering (older writes cannot land last), the saved indicator only clears for the revision that was written, pending saves finish before switching or deleting, no-op updates create no revision, autosave, quota-error detection, backup/list/restore, import rejection of non-projects, damaged-record detection and ZIP path safety, a new website project being saved complete (plan + flowchart + build) in one go, and app-vs-website detection from the idea. Downloads refuse to run when the last save failed (rather than exporting an out-of-date copy).
 - UI (15, jsdom): a project-only deep link redirects **from an effect, exactly once**, without React render warnings; the error boundary recovers; the **generated digit application is executed end to end** (canvas pixels → preprocessing → classification → DOM output) with the shipped weights; clicking **Create the ML project** in the Machine Learning mode really generates and stores the files; and **every page mounts** (Dashboard, Assistant, New, Projects, Flow, Sketch, Code, Preview, Website, ML, Export, Settings, Feedback, About).
