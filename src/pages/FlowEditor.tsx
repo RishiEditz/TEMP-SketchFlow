@@ -14,6 +14,7 @@ import { autoLayout, NODE_H, NODE_W } from '../engine/layout';
 import { validateWorkflow } from '../engine/validate';
 import type { Issue } from '../engine/validate';
 import { planFlow, describeInput } from '../engine/flowPlan';
+import { textToWorkflow } from '../engine/nlToFlow';
 import { workflowToSvg } from '../engine/svgExport';
 import { parseCondition, parseStatement } from '../engine/expr';
 import { FlowNode, NODE_GREY } from '../components/flow/FlowNode';
@@ -249,8 +250,24 @@ function Editor() {
   }, [rf, addNode]);
 
   const selNode = selection.nodes.length === 1 ? wf.nodes.find((n) => n.id === selection.nodes[0]) : undefined;
+  const [fnDraft, setFnDraft] = useState('');
+  useEffect(() => { setFnDraft(selNode?.bodySource ?? ''); }, [selNode?.id, selNode?.bodySource]);
   const selEdge = !selNode && selection.edges.length === 1 ? wf.edges.find((e) => e.id === selection.edges[0]) : undefined;
   const updateNode = (id: string, patch: Partial<WFNode>, key?: string) => commit({ ...wf, nodes: wf.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) }, key);
+  const saveFnBody = () => {
+    if (!selNode) return;
+    const src = fnDraft.trim();
+    if (!src) { clearFnBody(); return; }
+    const r = textToWorkflow(src);
+    if (!r.workflow.nodes.length) { toast({ kind: 'warning', text: 'No steps were recognised in the function body.' }); return; }
+    updateNode(selNode.id, { body: r.workflow, bodySource: src }, `fnbody-${selNode.id}`);
+    toast({ kind: 'success', text: `Saved ${r.workflow.nodes.length} step${r.workflow.nodes.length > 1 ? 's' : ''} for this function. Generate code to see it in action.` }, 6000);
+  };
+  const clearFnBody = () => {
+    if (!selNode) return;
+    updateNode(selNode.id, { body: undefined, bodySource: undefined }, `fnbody-${selNode.id}`);
+    setFnDraft('');
+  };
   const deleteSelected = () => {
     const ns = new Set(selection.nodes);
     const es = new Set(selection.edges);
@@ -381,6 +398,18 @@ function Editor() {
             {!['start', 'end', 'connector'].includes(selNode.kind) && (
               <Field label="Explicit code (optional)" hint="Overrides the text for code generation. Simple syntax: total = total + price · age >= 18 · calculateTax(amount)">{(id) => (
                 <Input id={id} className="font-mono text-[12px]" value={selNode.code ?? ''} maxLength={300} onChange={(e) => updateNode(selNode.id, { code: e.target.value || undefined }, `code-${selNode.id}`)} placeholder={selNode.kind === 'process' ? 'total = total + price' : ''} />
+              )}</Field>
+            )}
+            {['function', 'subprocess'].includes(selNode.kind) && (
+              <Field label="Function steps" hint={'One step per line — what this function does. End with “Return tax” to give a result back to the caller. Leave empty to keep it undefined: generation pauses with an explanation instead of inventing code.'}>{(id) => (
+                <>
+                  <Textarea id={id} rows={6} value={fnDraft} onChange={(e) => setFnDraft(e.target.value)} placeholder={'Set tax = price * 0.18\nReturn tax'} className="font-mono text-[12px]" />
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <Button size="sm" variant="primary" onClick={saveFnBody} disabled={!fnDraft.trim() && !selNode.body}>Save steps</Button>
+                    {selNode.body && <Button size="sm" variant="ghost" onClick={clearFnBody}>Clear</Button>}
+                    <span className="text-[11px] text-neutral-500">{selNode.body ? `${selNode.body.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end').length} steps defined` : 'No steps defined yet'}</span>
+                  </div>
+                </>
               )}</Field>
             )}
             {codeHint && <p className={cx('text-[12px]', codeHint.ok ? 'text-neutral-700 dark:text-neutral-400' : 'text-amber-700 dark:text-amber-400')}>{codeHint.text}</p>}

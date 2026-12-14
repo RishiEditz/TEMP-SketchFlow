@@ -448,7 +448,10 @@ export function parseStatement(text: string): Statement | null {
 
 /** Parses `calculateTax(amount)` or `calculate tax with amount` into a call. */
 export function parseCall(text: string): Statement | null {
-  const s = clean(text).replace(/^(?:function|the\s+function|procedure|subprocess|sub-process|routine)\s*[:-]?\s*/i, '');
+  const s = clean(text)
+    .replace(/^(?:function|the\s+function|procedure|subprocess|sub-process|routine)\s*[:-]?\s*/i, '')
+    // "Set tax = calculateTax(price)" → "tax = calculateTax(price)" so the assignment form parses.
+    .replace(/^(?:set|let|assign)\s+([A-Za-z_]\w*\s*=\s*)/i, '$1');
   let m = /^(?:([A-Za-z_]\w*)\s*=\s*)?([A-Za-z_]\w*)\s*\((.*)\)$/.exec(s);
   if (m) {
     const args = m[3].trim() ? splitArgs(m[3]).map((a) => parseValueExpr(a)) : [];

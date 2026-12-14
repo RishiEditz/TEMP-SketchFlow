@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import { transform } from 'sucrase';
-import { generateProject } from '../src/engine/codegen';
+import { generateProject, WorkflowInvalidError } from '../src/engine/codegen';
 import { analyse, buildRequirements } from '../src/engine/requirements';
 import { textToWorkflow } from '../src/engine/nlToFlow';
 import type { StackId } from '../src/engine/stacks';
@@ -184,5 +184,119 @@ describe('preview dependency check', () => {
       const res = missingDependencies(files, entry);
       expect(res.packages, `${stack} → ${res.packages.join(', ')}`).toEqual([]);
     }
+  });
+});
+
+describe('function definitions come from the flowchart (spec §10)', () => {
+  const body = textToWorkflow('Set tax = price * 0.18\nReturn tax').workflow;
+  const taxFlow = (withBody: boolean) => ({
+    version: 1 as const,
+    nodes: [
+      { id: 'n1', kind: 'start' as const, label: 'Start', x: 0, y: 0 },
+      { id: 'n2', kind: 'input' as const, label: 'Read price', x: 0, y: 96 },
+      { id: 'n3', kind: 'function' as const, label: 'Call calculateTax(price)', code: 'Set tax = calculateTax(price)', x: 0, y: 192, ...(withBody ? { body } : {}) },
+      { id: 'n4', kind: 'output' as const, label: 'Display tax', x: 0, y: 288 },
+      { id: 'n5', kind: 'end' as const, label: 'End', x: 0, y: 384 },
+    ],
+    edges: [
+      { id: 'e1', source: 'n1', target: 'n2' },
+      { id: 'e2', source: 'n2', target: 'n3' },
+      { id: 'e3', source: 'n3', target: 'n4' },
+      { id: 'e4', source: 'n4', target: 'n5' },
+    ],
+  });
+  const req = (stack: StackId) => buildRequirements(analyse('Calculate tax on a price entered by the user'), { stack });
+
+  it('emits a real function body in JS and TS — never return 0', () => {
+    const { files, warnings } = generateProject({ title: 'Tax', requirements: req('javascript'), workflow: taxFlow(true) });
+    const js = files['src/workflow.js'];
+    expect(js).toContain('export function calculateTax(price)');
+    expect(js).toContain('return tax;');
+    expect(js).not.toContain('return 0');
+    expect(js).not.toContain('TODO: implement');
+    const tsFiles = generateProject({ title: 'Tax', requirements: req('typescript'), workflow: taxFlow(true) }).files;
+    const ts = tsFiles['src/workflow.ts'];
+    expect(ts).toContain('export function calculateTax(price: any): any');
+    expect(ts).not.toContain('return 0');
+    expect(ts).not.toContain('TODO: implement');
+    expect(warnings.join(' ')).not.toContain('no “Return');
+    expect(warnings.join(' ')).not.toContain('never set');
+  });
+
+  it.skipIf(!hasPython)('python: the defined function compiles and runs with piped input', () => {
+    const { files } = generateProject({ title: 'Tax', requirements: req('python'), workflow: taxFlow(true) });
+    const py = files['workflow.py'];
+    expect(py).toContain('def calculate_tax(price):');
+    expect(py).toContain('return tax');
+    expect(py).not.toContain('return 0');
+    const dir = mkdtempSync(join(tmpdir(), 'fg-fn-'));
+    try {
+      for (const [p, c] of Object.entries(files)) { const f = join(dir, p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, c); }
+      execFileSync('python3', ['-m', 'py_compile', 'workflow.py'], { cwd: dir });
+      const out = execFileSync('python3', ['workflow.py'], { cwd: dir, input: '100\n' }).toString();
+      expect(out).toContain('18'); // calculateTax(100) → 18
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('blocks generation when a called function has no steps — with an explanation, no placeholder', () => {
+    let err: unknown;
+    try { generateProject({ title: 'Tax', requirements: req('javascript'), workflow: taxFlow(false) }); }
+    catch (e) { err = e; }
+    expect(err).toBeInstanceOf(WorkflowInvalidError);
+    const issues = (err as WorkflowInvalidError).issues.join(' ');
+    expect(issues).toContain('calculateTax');
+    expect(issues).toMatch(/define|placeholder/i);
+  });
+
+  it('blocks generation when a helper is called from a statement but no node defines it', () => {
+    const wf = {
+      version: 1 as const,
+      nodes: [
+        { id: 'n1', kind: 'start' as const, label: 'Start', x: 0, y: 0 },
+        { id: 'n2', kind: 'process' as const, label: 'Set x = helper(2)', code: 'x = helper(2)', x: 0, y: 96 },
+        { id: 'n3', kind: 'output' as const, label: 'Display x', x: 0, y: 192 },
+        { id: 'n4', kind: 'end' as const, label: 'End', x: 0, y: 288 },
+      ],
+      edges: [
+        { id: 'e1', source: 'n1', target: 'n2' },
+        { id: 'e2', source: 'n2', target: 'n3' },
+        { id: 'e3', source: 'n3', target: 'n4' },
+      ],
+    };
+    let err: unknown;
+    try { generateProject({ title: 'Helper', requirements: req('javascript'), workflow: wf }); }
+    catch (e) { err = e; }
+    expect(err).toBeInstanceOf(WorkflowInvalidError);
+    expect((err as WorkflowInvalidError).issues.join(' ')).toContain('helper');
+  });
+
+  it('validation warns about an undefined function without failing the flowchart', async () => {
+    const { validateWorkflow } = await import('../src/engine/validate');
+    const v = validateWorkflow(taxFlow(false));
+    expect(v.valid).toBe(true);
+    const issue = v.issues.find((i) => i.code === 'function-no-body');
+    expect(issue?.severity).toBe('info');
+    expect(issue?.message).toContain('calculateTax');
+  });
+
+  it('function bodies survive storage coercion (additive, backward compatible)', async () => {
+    const { coerceWorkflow } = await import('../src/engine/ir');
+    const round = coerceWorkflow(JSON.parse(JSON.stringify(taxFlow(true))));
+    const fn = round.nodes.find((n) => n.id === 'n3')!;
+    expect(fn.body).toBeTruthy();
+    expect(fn.body!.nodes.length).toBeGreaterThan(2);
+    expect(fn.body!.nodes.some((n) => n.kind === 'start')).toBe(true);
+    // A body on a non-function node is ignored (kind-checked), and plain flows are unchanged.
+    const plain = coerceWorkflow({ version: 1, nodes: [{ id: 'a', kind: 'process', label: 'x', x: 0, y: 0 }], edges: [] });
+    expect(plain.nodes[0].body).toBeUndefined();
+  });
+
+  it('a body without a Return step warns instead of silently returning nothing', async () => {
+    const { buildProgram } = await import('../src/engine/codegen/program');
+    const noRet = textToWorkflow('Set tax = price * 0.5').workflow;
+    const flow = taxFlow(true);
+    const p = buildProgram({ ...flow, nodes: flow.nodes.map((n) => (n.id === 'n3' ? { ...n, body: noRet } : n)) });
+    expect(p.warnings.join(' ')).toContain('no “Return');
+    expect(p.functions.get('calculateTax')?.def).toBeTruthy();
   });
 });

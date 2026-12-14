@@ -42,7 +42,7 @@ function jsStmts(stmts: Stmt[], depth: number, ts: boolean): string[] {
       case 'todo': out.push(`${pad}// TODO: ${s.text.replace(/\n/g, ' ')}`); break;
       case 'break': out.push(`${pad}break;`); break;
       case 'continue': out.push(`${pad}continue;`); break;
-      case 'return': out.push(`${pad}return;`); break;
+      case 'return': out.push(`${pad}return${s.e ? ` ${emitJs(s.e)}` : ''};`); break;
       case 'if': out.push(...jsIf(s, depth, ts, false)); break;
       case 'while':
         out.push(`${pad}while (${s.cond ? emitJs(s.cond) : 'true'}) {`, ...jsStmts(s.body, depth + 1, ts), `${pad}}`);
@@ -95,8 +95,19 @@ export function emitJsModule(p: Program, title: string, opts: { ts: boolean }): 
   lines.push("  if (String(text).trim() === '' || Number.isNaN(value)) throw new Error(`Expected a number but got \"${text}\"`);");
   lines.push('  return value;', '}', '');
   for (const [name, f] of p.functions) {
-    lines.push(`/** TODO: implement — from flowchart step "${f.label.replace(/\*\//g, '* /')}". Currently returns 0. */`);
-    lines.push(`export function ${name}(..._args${ts ? ': any[]' : ''})${ts ? ': any' : ''} {`, '  return 0;', '}', '');
+    // generateProject refuses to emit undefined functions; if we ever get here without a body we
+    // skip rather than invent one (spec §10: never fake an implementation).
+    if (!f.def) continue;
+    const params = f.def.params;
+    lines.push(`/** ${f.label.replace(/\*\//g, '* /')} */`);
+    lines.push(`export function ${name}(${params.map((x) => `${x}${ts ? ': any' : ''}`).join(', ')})${ts ? ': any' : ''} {`);
+    for (const [v, t] of f.def.program.vars) {
+      if (params.includes(v)) continue;
+      lines.push(`${IND}${v}${ts ? ': ' + tsType(t) : ''} = ${jsDefault(t)};`);
+    }
+    const fnBody = jsStmts(f.def.program.body, 1, ts);
+    lines.push(...(fnBody.length ? fnBody : [`${IND}// (empty function body)`]));
+    lines.push('}', '');
   }
   if (ts) lines.push('export async function runWorkflow(io: WorkflowIO): Promise<void> {');
   else {
@@ -130,7 +141,7 @@ function pyStmts(stmts: Stmt[], depth: number): string[] {
       case 'todo': out.push(`${pad}# TODO: ${s.text.replace(/\n/g, ' ')}`); break;
       case 'break': out.push(`${pad}break`); break;
       case 'continue': out.push(`${pad}continue`); break;
-      case 'return': out.push(`${pad}return`); break;
+      case 'return': out.push(`${pad}return${s.e ? ` ${emitPy(s.e)}` : ''}`); break;
       case 'if': out.push(...pyIf(s, depth, false)); break;
       case 'while': {
         const body = pyStmts(s.body, depth + 1);
@@ -179,6 +190,7 @@ function collectPyImports(stmts: Stmt[], out: Set<string>) {
 export function emitPyModule(p: Program, title: string): string {
   const imports = new Set<string>();
   collectPyImports(p.body, imports);
+  for (const [, f] of p.functions) if (f.def) collectPyImports(f.def.program.body, imports);
   const lines: string[] = [];
   lines.push(`"""workflow.py — generated from the "${title.replace(/"/g, "'")}" flowchart.`);
   lines.push('');
@@ -190,7 +202,18 @@ export function emitPyModule(p: Program, title: string): string {
   lines.push('def to_number(text):', `${PY}"""Converts text to an int or float, or raises a helpful error."""`, `${PY}value = str(text).strip()`, `${PY}try:`, `${PY}${PY}number = float(value)`, `${PY}except ValueError:`, `${PY}${PY}raise ValueError(f'Expected a number but got "{text}"')`, `${PY}return int(number) if number.is_integer() else number`, '', '');
   if (p.usesAsk) lines.push('def ask_yes_no(question):', `${PY}return input(question + " (yes/no): ").strip().lower() in ("y", "yes", "true", "1")`, '', '');
   for (const [name, f] of p.functions) {
-    lines.push(`def ${pyFuncName(name)}(*args):`, `${PY}"""TODO: implement — from flowchart step "${f.label.replace(/"""/g, "'''")}". Currently returns 0."""`, `${PY}return 0`, '', '');
+    // Same rule as JS: real bodies only; generateProject blocks undefined functions (§10).
+    if (!f.def) continue;
+    const params = f.def.params;
+    lines.push(`def ${pyFuncName(name)}(${params.join(', ')}):`);
+    lines.push(`${PY}"""${f.label.replace(/"""/g, "'''")}"""`);
+    for (const [v, t] of f.def.program.vars) {
+      if (params.includes(v)) continue;
+      lines.push(`${PY}${v} = ${pyDefault(t)}`);
+    }
+    const fnBody = pyStmts(f.def.program.body, 1);
+    lines.push(...(fnBody.length ? fnBody : [`${PY}pass`]));
+    lines.push('', '');
   }
   lines.push('def run_workflow():');
   lines.push(`${PY}"""Runs the workflow using input() and print()."""`);

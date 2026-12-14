@@ -451,4 +451,42 @@ describe('flowchart editor: add, persist, undo/redo, delete', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Undo' })); });
     expect(wf().nodes).toHaveLength(0);
   });
+
+  it('a function node gets real steps from the inspector — the §10 definition path', async () => {
+    await useApp.getState().updateProject({
+      workflow: {
+        version: 1,
+        nodes: [
+          { id: 'n1', kind: 'start', label: 'Start', x: 0, y: 0 },
+          { id: 'fn1', kind: 'function', label: 'Call calculateTax(price)', code: 'Set tax = calculateTax(price)', x: 0, y: 96 },
+          { id: 'n3', kind: 'end', label: 'End', x: 0, y: 192 },
+        ],
+        edges: [
+          { id: 'e1', source: 'n1', target: 'fn1' },
+          { id: 'e2', source: 'fn1', target: 'n3' },
+        ],
+      },
+    });
+    const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+    render(<FlowEditor />);
+
+    // Select the function node in the canvas → inspector shows the Function steps editor.
+    const nodeEl = document.querySelector('[data-id="fn1"]') as HTMLElement;
+    expect(nodeEl).toBeTruthy();
+    await act(async () => { fireEvent.click(nodeEl); });
+    const boxes = await screen.findAllByPlaceholderText(/Set tax = price/);
+    expect(screen.getAllByText(/No steps defined yet/).length).toBeGreaterThan(0);
+
+    fireEvent.change(boxes[0], { target: { value: 'Set tax = price * 0.18\nReturn tax' } });
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Save steps' })[0]); });
+
+    const fn = useApp.getState().current!.workflow.nodes.find((n) => n.id === 'fn1')!;
+    expect(fn.body).toBeTruthy();
+    expect(fn.body!.nodes.some((n) => /Return tax/.test(n.label))).toBe(true);
+    expect(screen.getAllByText(/2 steps defined/).length).toBeGreaterThan(0);
+
+    // Clearing removes it again (generation then pauses with an explanation instead of a stub).
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Clear' })[0]); });
+    expect(useApp.getState().current!.workflow.nodes.find((n) => n.id === 'fn1')!.body).toBeUndefined();
+  });
 });

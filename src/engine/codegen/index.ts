@@ -5,7 +5,7 @@ import type { Requirements } from '../requirements';
 import { sanitiseEntities } from '../requirements';
 import { STACKS } from '../stacks';
 import { validateWorkflow } from '../validate';
-import { buildProgram } from './program';
+import { missingFunctions, buildProgram } from './program';
 import { emitJsModule, emitPyModule } from './emit';
 import { entityKeys, slugify } from './shared';
 import type { Files, ScaffoldContext } from './shared';
@@ -51,6 +51,16 @@ export function generateProject(input: GenerateInput): GenerateResult {
     const program = buildProgram(input.workflow);
     mode = program.mode;
     warnings.push(...program.warnings);
+    // Spec §10: never emit placeholder implementations. A called function the flowchart does
+    // not define — or one whose body cannot run honestly — blocks generation with an explanation.
+    const missing = missingFunctions(program);
+    const fnIssues = program.functionIssues ?? [];
+    if (missing.length || fnIssues.length) {
+      throw new WorkflowInvalidError([
+        ...fnIssues,
+        ...missing.map((n) => `Function “${n}” is called but no steps define it. Add a Function node with its steps (ending in “Return …”), or remove the call — SketchFlow will not invent a placeholder.`),
+      ]);
+    }
     const lang = STACKS[req.stack].language;
     if (lang === 'Python') workflowPy = emitPyModule(program, input.title);
     else {

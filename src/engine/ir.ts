@@ -46,6 +46,11 @@ export interface WFNode {
   label: string;
   /** Optional explicit statement / condition in simple expression syntax, e.g. `total = total + price`. */
   code?: string;
+  /** function/subprocess: the steps that run when this is called. Undefined = not defined yet,
+   * and code generation refuses to pretend otherwise (spec §10). */
+  body?: Workflow;
+  /** The source text the body editor was written in, so the UI can round-trip it. */
+  bodySource?: string;
   x: number;
   y: number;
 }
@@ -83,7 +88,7 @@ export function isBranching(kind: NodeKind) {
 }
 
 /** Runtime validation for workflows loaded from storage or imported files (untrusted input). */
-export function coerceWorkflow(value: unknown): Workflow {
+export function coerceWorkflow(value: unknown, depth = 0): Workflow {
   const wf = emptyWorkflow();
   if (!value || typeof value !== 'object') return wf;
   const v = value as { nodes?: unknown; edges?: unknown };
@@ -96,14 +101,21 @@ export function coerceWorkflow(value: unknown): Workflow {
       const id = typeof n.id === 'string' && n.id.length < 100 ? n.id : '';
       if (!id || ids.has(id)) continue;
       ids.add(id);
-      wf.nodes.push({
+      const node: WFNode = {
         id,
         kind,
         label: typeof n.label === 'string' ? n.label.slice(0, 500) : '',
         code: typeof n.code === 'string' && n.code.trim() ? n.code.slice(0, 500) : undefined,
         x: Number.isFinite(n.x) ? (n.x as number) : 0,
         y: Number.isFinite(n.y) ? (n.y as number) : 0,
-      });
+      };
+      // Function/subprocess bodies nest one level deep (bounded, so untrusted imports cannot
+      // build arbitrarily deep structures).
+      if (depth < 2 && (kind === 'function' || kind === 'subprocess') && n.body && typeof n.body === 'object') {
+        node.body = coerceWorkflow(n.body, depth + 1);
+        if (typeof n.bodySource === 'string') node.bodySource = n.bodySource.slice(0, 4000);
+      }
+      wf.nodes.push(node);
     }
   }
   if (Array.isArray(v.edges)) {

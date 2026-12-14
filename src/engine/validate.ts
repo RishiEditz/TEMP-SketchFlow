@@ -62,6 +62,9 @@ export function validateWorkflow(wf: Workflow): ValidationResult {
       if (lines.some((l) => !parseStatement(l))) add('info', 'process-todo', `${name} will be generated as a TODO comment (not a recognised statement). Use forms like "set total = 0" or "add price to total".`, n.id);
     }
     if ((n.kind === 'function' || n.kind === 'subprocess') && !parseCall(n.code || n.label)) add('info', 'call-todo', `${name} could not be turned into a function call.`, n.id);
+    if ((n.kind === 'function' || n.kind === 'subprocess') && parseCall(n.code || n.label) && !n.body) {
+      add('info', 'function-no-body', `${name} has no steps yet. Open it and write what it does (ending with “Return …”), or remove the call — code generation pauses until then, instead of inventing a placeholder.`, n.id);
+    }
   }
 
   // reachability from start

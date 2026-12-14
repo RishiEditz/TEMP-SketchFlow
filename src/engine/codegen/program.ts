@@ -6,7 +6,7 @@
 import type { Workflow, WFNode } from '../ir';
 import { isBranching, normaliseBranch } from '../ir';
 import type { Expr, InputVar, OutPart } from '../expr';
-import { collectCalls, collectIds, parseCall, parseCondition, parseInput, parseOutput, parseStatement, safeName } from '../expr';
+import { collectCalls, collectIds, parseCall, parseCondition, parseInput, parseOutput, parseStatement, parseValueExpr, safeName } from '../expr';
 
 export type Stmt =
   | { t: 'input'; v: InputVar }
@@ -19,17 +19,38 @@ export type Stmt =
   | { t: 'while'; cond: Expr | null; body: Stmt[] }
   | { t: 'break' }
   | { t: 'continue' }
-  | { t: 'return' }
+  | { t: 'return'; e?: Expr }
   | { t: 'machine'; start: string; states: MachineState[] };
 
 export interface MachineState { id: string; body: Stmt[]; next: { t: 'goto'; id: string } | { t: 'branch'; cond: Expr; yes: string; no: string } | { t: 'halt' } }
 
 export type VarType = 'number' | 'string' | 'boolean' | 'list' | 'any';
 
+/** A function/subprocess definition compiled from its flowchart body (spec §3/§10). */
+export interface FunctionDef {
+  /** Parameter names taken from the first call site's arguments (identifiers). */
+  params: string[];
+  /** The compiled body — emitted verbatim instead of a placeholder. */
+  program: Program;
+}
+
+export interface FunctionEntry {
+  args: number;
+  label: string;
+  /** Present when a function/subprocess node carries steps; absent = undefined function. */
+  def?: FunctionDef;
+  /** Identifier names used at the first call site, in order. */
+  argNames?: string[];
+}
+
 export interface Program {
   body: Stmt[];
   vars: Map<string, VarType>;
-  functions: Map<string, { args: number; label: string }>;
+  functions: Map<string, FunctionEntry>;
+  /** Functions called somewhere but never defined by a flowchart node (generation must block). */
+  missingFunctions?: string[];
+  /** Defined functions that cannot be compiled honestly yet, with the reason (§10). */
+  functionIssues?: string[];
   usesAsk: boolean;
   usesInput: boolean;
   mode: 'structured' | 'state-machine';
@@ -38,8 +59,9 @@ export interface Program {
 
 class Unstructured extends Error {}
 
-export function buildProgram(wf: Workflow): Program {
+export function buildProgram(wf: Workflow, depth = 0): Program {
   const warnings: string[] = [];
+  const functionIssues: string[] = [];
   const todoSteps: string[] = [];
   const byId = new Map(wf.nodes.map((n) => [n.id, n]));
   const start = wf.nodes.find((n) => n.kind === 'start');
@@ -85,7 +107,8 @@ export function buildProgram(wf: Workflow): Program {
     }
     if ((n.kind === 'function' || n.kind === 'subprocess')) { const c = parseCall(n.code || n.label); if (c?.kind === 'call' && c.target) setVar(c.target, 'any'); }
   }
-  const functions = new Map<string, { args: number; label: string }>();
+  const functions = new Map<string, FunctionEntry>();
+  const definedBodies = new Map<string, Workflow>();
   let usesAsk = false;
   let usesInput = false;
   const used = new Set<string>();
@@ -103,6 +126,14 @@ export function buildProgram(wf: Workflow): Program {
         for (const v of parseInput(n.label, n.code)) stmts.push({ t: 'input', v });
         break;
       case 'output': {
+        // Inside a function body, "Return <value>" is the function's result (spec §10: real
+        // bodies that return what the flowchart says), not a printed line.
+        const ret = depth > 0 ? /^(?:return|give back|send back)\s+(.+)$/i.exec((n.code || n.label).trim()) : null;
+        if (ret) {
+          const e = parseValueExpr(ret[1]);
+          if (e) { noteExpr(e, n.label); stmts.push({ t: 'return', e }); break; }
+          warnings.push(`The Return step “${n.label}” could not be read as a value — write it like “Return price * 0.18”.`);
+        }
         const parts = parseOutput(n.label, known, n.code);
         parts.forEach((p) => p.kind === 'expr' && noteExpr(p.e, n.label));
         stmts.push({ t: 'output', parts });
@@ -110,11 +141,17 @@ export function buildProgram(wf: Workflow): Program {
       }
       case 'process':
         for (const line of splitLines(n.code || n.label)) {
+          // Inside a function body a "Return <value>" line returns from the function.
+          const ret = depth > 0 ? /^return\b\s+(.+)$/i.exec(line.trim()) : null;
+          if (ret) {
+            const re = parseValueExpr(ret[1]);
+            if (re) { noteExpr(re, line); stmts.push({ t: 'return', e: re }); continue; }
+          }
           const st = parseStatement(line);
           if (!st) { stmts.push({ t: 'todo', text: line }); if (line.trim()) todoSteps.push(line.trim()); continue; }
           if (st.kind === 'assign') { noteExpr(st.expr, line); stmts.push({ t: 'assign', target: st.target, expr: st.expr }); }
           else if (st.kind === 'append') { noteExpr(st.expr, line); stmts.push({ t: 'append', list: st.list, expr: st.expr }); }
-          else { st.args.forEach((a) => noteExpr(a, line)); if (!functions.has(st.name)) functions.set(st.name, { args: st.args.length, label: line }); stmts.push({ t: 'call', name: st.name, args: st.args, target: st.target }); }
+          else { st.args.forEach((a) => noteExpr(a, line)); if (!functions.has(st.name)) functions.set(st.name, { args: st.args.length, label: line, argNames: st.args.map((a) => (a.t === 'id' ? a.name : '')) }); stmts.push({ t: 'call', name: st.name, args: st.args, target: st.target }); }
         }
         break;
       case 'function':
@@ -122,7 +159,10 @@ export function buildProgram(wf: Workflow): Program {
         const c = parseCall(n.code || n.label);
         if (c?.kind === 'call') {
           c.args.forEach((a) => noteExpr(a, n.label));
-          if (!functions.has(c.name)) functions.set(c.name, { args: c.args.length, label: n.label });
+          const argNames = c.args.map((a) => (a.t === 'id' ? a.name : ''));
+          if (!functions.has(c.name)) functions.set(c.name, { args: c.args.length, label: n.label, argNames });
+          else if (!functions.get(c.name)!.argNames) functions.get(c.name)!.argNames = argNames;
+          if (n.body && !definedBodies.has(c.name)) definedBodies.set(c.name, n.body);
           stmts.push({ t: 'call', name: c.name, args: c.args, target: c.target });
         } else { stmts.push({ t: 'todo', text: n.label }); todoSteps.push(n.label); }
         break;
@@ -167,7 +207,78 @@ export function buildProgram(wf: Workflow): Program {
     const sample = todos.slice(0, 2).map((t) => `“${t.length > 60 ? t.slice(0, 57) + '…' : t}”`).join(', ');
     warnings.unshift(`${todos.length === 1 ? 'One flowchart step is' : `${todos.length} flowchart steps are`} written as a description (${sample}${todos.length > 2 ? ', …' : ''}), so the code has a TODO comment there. To get working code, open the Flowchart and rewrite ${todos.length === 1 ? 'it' : 'them'} as actions such as “set total = price * quantity”.`);
   }
-  return { body, vars, functions, usesAsk, usesInput, mode, warnings: [...new Set(warnings)] };
+
+  // Compile every function/subprocess body the flowchart defines. Anything that cannot be
+  // compiled honestly (state-machine bodies, bodies that read input — functions here are sync)
+  // becomes an issue so generation refuses instead of emitting a fake stub (spec §10).
+  if (depth < 2) {
+    for (const [name, bodyWf] of definedBodies) {
+      const entry = functions.get(name);
+      if (!entry || entry.def) continue;
+      try {
+        const sub = buildProgram(bodyWf, depth + 1);
+        const showsOutput = containsOutput(sub.body);
+        const returnsValue = containsReturn(sub.body);
+        if (sub.mode !== 'structured') functionIssues.push(`Function “${name}” has jumps its body cannot express as plain steps yet — simplify its flowchart.`);
+        else if (sub.usesInput || sub.usesAsk) functionIssues.push(`Function “${name}” reads input in its body. Function steps must compute, not ask — move the input step outside the function.`);
+        else if (showsOutput) functionIssues.push(`Function “${name}” shows output in its body. Function steps must compute a result — move the display step outside the function.`);
+        else {
+          const params = [...(entry.argNames ?? []).filter(Boolean)];
+          while (params.length < entry.args) params.push(`arg${params.length}`);
+          entry.def = { params, program: sub };
+          if (!returnsValue) warnings.push(`Function “${name}” has no “Return …” step, so calls get no result back — add one if the caller uses the value.`);
+          const paramSet = new Set(params);
+          for (const w of sub.warnings) {
+            // A parameter is provided by the caller — not an unset variable.
+            if (/used but never set/.test(w) && paramSet.has(/Variable [“"]([^”"]+)[”"]/.exec(w)?.[1] ?? '')) continue;
+            warnings.push(`In function “${name}”: ${w}`);
+          }
+        }
+      } catch (err) {
+        functionIssues.push(`Function “${name}” could not be read as code (${err instanceof Error ? err.message : 'unknown error'}). Check its steps.`);
+      }
+    }
+  }
+
+  return {
+    body, vars, functions, usesAsk, usesInput, mode,
+    warnings: [...new Set(warnings)],
+    functionIssues,
+  };
+}
+
+function containsOutput(stmts: Stmt[]): boolean {
+  for (const s of stmts) {
+    if (s.t === 'output' || s.t === 'input') return true;
+    if (s.t === 'if' && (containsOutput(s.then) || containsOutput(s.else))) return true;
+    if (s.t === 'while' && containsOutput(s.body)) return true;
+    if (s.t === 'machine' && s.states.some((st) => containsOutput(st.body))) return true;
+  }
+  return false;
+}
+
+function containsReturn(stmts: Stmt[]): boolean {
+  for (const s of stmts) {
+    if (s.t === 'return') return true;
+    if (s.t === 'if' && (containsReturn(s.then) || containsReturn(s.else))) return true;
+    if (s.t === 'while' && containsReturn(s.body)) return true;
+    if (s.t === 'machine' && s.states.some((st) => containsReturn(st.body))) return true;
+  }
+  return false;
+}
+
+/** All functions the program (including nested bodies) calls but nowhere defines. */
+export function missingFunctions(root: Program): string[] {
+  const called = new Set<string>();
+  const defined = new Set<string>();
+  const walk = (p: Program) => {
+    for (const [name, f] of p.functions) {
+      called.add(name);
+      if (f.def) { defined.add(name); walk(f.def.program); }
+    }
+  };
+  walk(root);
+  return [...called].filter((n) => !defined.has(n));
 }
 
 function splitLines(s: string) {
