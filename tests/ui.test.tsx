@@ -425,4 +425,30 @@ describe('flowchart editor: add, persist, undo/redo, delete', () => {
     expect(wf().edges).toHaveLength(0);
     expect(useApp.getState().current!.workflow.nodes).toHaveLength(1);
   });
+
+  it('an idea described in text becomes a real editable flowchart with its open questions (§2C)', async () => {
+    const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+    render(<FlowEditor />);
+
+    // Open the "From text" panel and describe an idea (not steps).
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'From text' })[0]); });
+    const boxes = await screen.findAllByPlaceholderText(/1\. Start/);
+    fireEvent.change(boxes[0], { target: { value: 'Create a study assistant that helps students understand uploaded textbooks.' } });
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Build flowchart' })[0]); });
+
+    // The unified representation lands in the project: start → input → process → end.
+    await waitFor(() => expect(wf().nodes.length).toBeGreaterThanOrEqual(4));
+    expect(wf().nodes[0].kind).toBe('start');
+    expect(wf().nodes.some((n) => n.kind === 'input')).toBe(true);
+    expect(wf().nodes[wf().nodes.length - 1].kind).toBe('end');
+    expect(wf().edges.length).toBeGreaterThanOrEqual(3);
+
+    // Honest disclosure: confidence + open questions in the success toast (§2C).
+    expect(useApp.getState().toasts.some((t) => t.text.includes('Understood your description'))).toBe(true);
+    expect(useApp.getState().toasts.some((t) => t.text.includes('question'))).toBe(true);
+
+    // …and the flowchart is immediately editable/undoable like any other.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Undo' })); });
+    expect(wf().nodes).toHaveLength(0);
+  });
 });

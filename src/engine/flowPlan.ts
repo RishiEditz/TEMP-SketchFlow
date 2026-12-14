@@ -8,11 +8,21 @@ import { textToWorkflow } from './nlToFlow';
 import type { NLFlowResult } from './nlToFlow';
 import { matchRecipe } from './recipes';
 import type { Recipe } from './recipes';
+import { understand } from './understand';
+import type { Understanding } from './understand';
 
 export type FlowPlan =
   | { kind: 'steps'; result: NLFlowResult; droppedIdea: boolean }
   | { kind: 'recipe'; recipe: Recipe; result: NLFlowResult }
+  | { kind: 'understood'; understanding: Understanding }
   | { kind: 'idea' };
+
+/** The flowchart a plan produced, whatever kind it is (null when the plan drew nothing). */
+export function flowOf(plan: FlowPlan): Workflow | null {
+  if (plan.kind === 'steps' || plan.kind === 'recipe') return plan.result.workflow;
+  if (plan.kind === 'understood') return plan.understanding.workflow;
+  return null;
+}
 
 const APP_NOUN = /\b(?:program|programme|app|application|web\s*app|website|web\s*site|webpage|web\s+page|site|page|script|tool|game|calculator|converter|checker|generator|tracker|system|software|portal|dashboard|bot|platform|project|clone|ui|interface)s?\b/i;
 const IDEA_START = /^(?:(?:please|pls|can\s+you|could\s+you|help\s+me)\s+)*(?:make|create|build|develop|design|write|code|generate|implement|program|give\s+me|i\s+(?:want|need|would\s+like)(?:\s+to\s+(?:make|create|build|develop|write))?|i'd\s+like(?:\s+to\s+(?:make|create|build))?|let'?s\s+(?:make|build|create))\b(?!\s+sure\b)/i;
@@ -80,6 +90,11 @@ export function logicNodeCount(wf: Workflow): number {
   return n;
 }
 
+/** True when a workflow has at least one real node (not just start/end). */
+function hasLogic(wf: Workflow): boolean {
+  return wf.nodes.some((n) => n.kind !== 'start' && n.kind !== 'end' && n.kind !== 'connector');
+}
+
 /** Plans the flowchart for a description. Never returns a flowchart made only of TODO boxes. */
 export function planFlow(text: string): FlowPlan {
   const { text: rest, dropped } = stripIdeaSentences(text);
@@ -90,10 +105,20 @@ export function planFlow(text: string): FlowPlan {
     const recipe = matchRecipe(text);
     const weak = parsed.warnings.length > 0 || !parsed.workflow.nodes.some((n) => n.kind === 'input');
     if (recipe && ((dropped && parsed.steps <= 2) || (parsed.steps <= 1 && weak))) return fromRecipe(recipe);
+    // Requirement paragraphs parsed as a couple of stray steps are better served by the
+    // understanding pipeline when it recognises substantially more structure (§2C/§5).
+    const u = understand(text);
+    if (u.features.length >= 3 && u.features.length > logicNodeCount(parsed.workflow) + 1 && u.confidence !== 'low') {
+      return { kind: 'understood', understanding: u };
+    }
     return { kind: 'steps', result: parsed, droppedIdea: dropped };
   }
   const recipe = matchRecipe(text);
   if (recipe) return fromRecipe(recipe);
+  // Any other idea: understand it instead of giving up (universal creation, §4 — never reject
+  // an idea because it is not in a catalogue).
+  const u = understand(text);
+  if (hasLogic(u.workflow) && u.features.length > 0) return { kind: 'understood', understanding: u };
   return { kind: 'idea' };
 }
 
@@ -109,6 +134,13 @@ export function describeInput(text: string): TextHint {
   const plan = planFlow(t);
   if (plan.kind === 'recipe') {
     return { kind: 'ready', message: `This matches the built-in “${plan.recipe.title}” recipe. Its steps will be filled in and stay editable.` };
+  }
+  if (plan.kind === 'understood') {
+    const u = plan.understanding;
+    return {
+      kind: 'ready',
+      message: `${u.workflow.nodes.length} nodes understood from your description (${u.confidence} confidence).${u.questions.length ? ` ${u.questions.length} open question${u.questions.length > 1 ? 's' : ''} will be listed after drawing.` : ''}`,
+    };
   }
   if (plan.kind === 'steps') {
     const missing: string[] = [];

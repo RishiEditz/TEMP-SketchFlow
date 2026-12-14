@@ -2,7 +2,7 @@
 // rule-based paths of the assistant (which must give the same answer every time, with no model).
 import { describe, expect, it } from 'vitest';
 import { diagnoseError, explainLine } from '../src/run/diagnose';
-import { planFlow } from '../src/engine/flowPlan';
+import { flowOf, planFlow } from '../src/engine/flowPlan';
 import { describeInput } from '../src/engine/flowPlan';
 
 const CASES: Array<[string, string]> = [
@@ -61,7 +61,7 @@ describe('the assistant planner without a model', () => {
       const b = planFlow(idea);
       expect(a.kind).toBe(b.kind);
       if (a.kind === 'recipe' && b.kind === 'recipe') expect(a.recipe.id).toBe(b.recipe.id);
-      const workflow = (p: typeof a) => JSON.stringify(p.kind === 'idea' ? null : p.result.workflow);
+      const workflow = (p: typeof a) => JSON.stringify(flowOf(p));
       expect(workflow(a)).toBe(workflow(b));
     }
   });

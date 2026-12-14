@@ -4,7 +4,7 @@ import { analyse, buildRequirements } from '../engine/requirements';
 import { STACKS, STACK_LIST } from '../engine/stacks';
 import type { StackId } from '../engine/stacks';
 import { byIntegrationId } from '../engine/integrations';
-import { planFlow } from '../engine/flowPlan';
+import { flowOf, planFlow } from '../engine/flowPlan';
 import { useApp } from '../store/app';
 import { generateForCurrent } from '../lib/actions';
 import { navigate } from '../lib/router';
@@ -61,12 +61,18 @@ function ProjectPlanEditor({ sourceText, initialTitle, initialStack, initialFeat
           } catch { /* keep the rule-based result */ }
         }
         setBusy('Building flowchart…');
-        if (flowPlan.kind === 'idea') {
+        const drawn = flowOf(flowPlan);
+        if (!drawn) {
           flowNote = ' No flowchart was added because the description is an idea, not steps. Describe the steps on the Flowchart page to add logic.';
-        } else if (hasMeaningfulWorkflow(flowPlan.result.workflow)) {
-          updateProject({ workflow: flowPlan.result.workflow });
+        } else if (hasMeaningfulWorkflow(drawn)) {
+          updateProject({ workflow: drawn });
           if (flowPlan.kind === 'recipe') flowNote = ` Started from the built-in “${flowPlan.recipe.title}” flowchart — edit it on the Flowchart page.`;
-          else if (flowPlan.result.warnings.length) flowNote = ' Some steps in the flowchart need your review.';
+          else if (flowPlan.kind === 'understood') {
+            const u = flowPlan.understanding;
+            flowNote = u.questions.length
+              ? ` Built ${u.workflow.nodes.length} nodes from your description — ${u.questions.length} question${u.questions.length > 1 ? 's' : ''} to answer are listed on the Flowchart page.`
+              : ` Built ${u.workflow.nodes.length} nodes from your description — edit them on the Flowchart page.`;
+          } else if (flowPlan.kind === 'steps' && flowPlan.result.warnings.length) flowNote = ' Some steps in the flowchart need your review.';
         }
       }
       setBusy('Generating code…');

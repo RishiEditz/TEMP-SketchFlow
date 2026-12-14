@@ -284,6 +284,20 @@ function Editor() {
         toast({ kind: 'warning', text: `${hint.message} ${hint.example ? `Example: ${hint.example.split('\n').slice(0, 3).join(' · ')}` : ''}` }, 11000);
         return;
       }
+      if (plan.kind === 'understood') {
+        // Unified pipeline: understanding produces the same editable Workflow IR as the other
+        // input methods, and its open questions are surfaced instead of silent assumptions.
+        const u = plan.understanding;
+        commit(u.workflow);
+        setNlWarnings([...u.warnings, ...u.questions.map((q) => `Question: ${q.question} — ${q.why}`)]);
+        setTimeout(() => rf.fitView({ padding: 0.2, duration: 300, maxZoom: 1.1 }), 50);
+        toast({
+          kind: 'success',
+          text: `Understood your description: ${u.workflow.nodes.length} nodes, ${u.features.length} feature${u.features.length === 1 ? '' : 's'} (${u.confidence} confidence).${u.questions.length ? ` ${u.questions.length} question${u.questions.length > 1 ? 's' : ''} in the warnings panel — refine the description and draw again to update.` : ''} Undo is available.`,
+        }, 9000);
+        track('feature', 'flow.from-understood');
+        return;
+      }
       const r = plan.result;
       if (!r.workflow.nodes.length) { toast({ kind: 'warning', text: 'No steps were recognised. Try one step per line.' }); return; }
       commit(r.workflow);

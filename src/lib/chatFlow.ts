@@ -1,5 +1,5 @@
 // Turns an assistant chat into a flowchart project (the assistant plans; it never writes code).
-import { planFlow } from '../engine/flowPlan';
+import { flowOf, planFlow } from '../engine/flowPlan';
 import type { FlowPlan } from '../engine/flowPlan';
 import { analyse, buildRequirements } from '../engine/requirements';
 import { hasMeaningfulWorkflow } from '../engine/codegen';
@@ -18,7 +18,7 @@ const looksLikeSteps = (t: string) => t.split('\n').filter((l) => /^\s*(\d+[.)]|
 export async function planFromChat(messages: ChatMessage[], onStatus?: (s: string) => void): Promise<{ plan: FlowPlan; source: string }> {
   const users = userText(messages);
   let plan = planFlow(users);
-  if (plan.kind !== 'idea') return { plan, source: plan.kind === 'recipe' ? `the built-in “${plan.recipe.title}” flowchart` : 'the steps you described' };
+  if (plan.kind !== 'idea') return { plan, source: plan.kind === 'recipe' ? `the built-in “${plan.recipe.title}” flowchart` : plan.kind === 'understood' ? 'your description, understood' : 'the steps you described' };
   const lastPlan = [...messages].reverse().find((m) => m.role === 'assistant' && !m.error && looksLikeSteps(m.content));
   if (lastPlan) {
     plan = planFlow(lastPlan.content.replace(/\*\*/g, ''));
@@ -38,7 +38,8 @@ export async function planFromChat(messages: ChatMessage[], onStatus?: (s: strin
 
 export async function createFlowFromChat(messages: ChatMessage[], onStatus?: (s: string) => void): Promise<ChatFlowResult> {
   const { plan, source } = await planFromChat(messages, onStatus);
-  if (plan.kind === 'idea' || !hasMeaningfulWorkflow(plan.result.workflow)) {
+  const drawn = flowOf(plan);
+  if (!drawn || !hasMeaningfulWorkflow(drawn)) {
     return { ok: false, message: 'There are no steps to draw yet. Describe what happens in order — for example “ask for the price and quantity, calculate the total, show it” — or ask the assistant to “list the steps”.' };
   }
   const text = userText(messages);
@@ -49,6 +50,6 @@ export async function createFlowFromChat(messages: ChatMessage[], onStatus?: (s:
   const title = (a.domain ? a.title : short ? `Flowchart: ${short}` : 'Chat flowchart').slice(0, 80);
   const { createProject, updateProject } = useApp.getState();
   await createProject({ name: title, description: text.slice(0, 500), stack, requirements: buildRequirements(analyse(text), { features: [], stack, title, summary: text.slice(0, 500) }) });
-  updateProject({ workflow: plan.result.workflow });
+  updateProject({ workflow: drawn });
   return { ok: true, note: `Flowchart made from ${source}.` };
 }
