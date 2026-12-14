@@ -324,9 +324,8 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async editProjectMeta(id, patch) {
-      const name = patch.name?.trim().slice(0, 80);
+      const name = patch.name !== undefined ? patch.name.trim().slice(0, 80) || 'Untitled project' : undefined;
       const description = patch.description?.slice(0, 2000);
-      if (name !== undefined && !name) return false;
       // The project being renamed is open → go through updateProject so its save state stays honest.
       if (get().current?.id === id) {
         get().updateProject({ ...(name !== undefined ? { name } : {}), ...(description !== undefined ? { description } : {}) });

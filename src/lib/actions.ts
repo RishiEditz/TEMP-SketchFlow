@@ -13,6 +13,15 @@ import { slugify } from '../engine/codegen/shared';
 import { errorMessage, safePath } from './utils';
 import { BRAND } from '../config/branding';
 
+/** The workspace that matches a project's type: a site project opens the Website builder, an ML
+ * project opens the ML builder, everything else opens the Code editor. */
+export function workspaceFor(p: Pick<Project, 'site' | 'ml' | 'workflow'> | null | undefined): string {
+  if (!p) return '/code';
+  if (p.site) return '/site';
+  if (p.ml) return '/ml';
+  return '/code';
+}
+
 export type GenerateOutcome =
   | { ok: true; result: GenerateResult }
   | { ok: false; kind: 'invalid'; messages: string[] }

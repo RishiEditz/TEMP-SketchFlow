@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, Code2, FolderOpen, HardDrive, LayoutTemplate, ScanLine, Workflow, ArrowRight } from 'lucide-react';
 import { useApp } from '../store/app';
+import { workspaceFor } from '../lib/actions';
 import { navigate } from '../lib/router';
 import { Badge, Button, Card, CardHeader, Callout, EmptyState, PageHeader } from '../components/ui';
 import { STACKS } from '../engine/stacks';
@@ -21,7 +22,7 @@ export default function Dashboard() {
   const [usage, setUsage] = useState<{ usage: number; quota: number; persisted: boolean } | null>(null);
   useEffect(() => { void storageEstimate().then(setUsage); }, [projects.length]);
 
-  const open = async (id: string, path = '/code') => { if (await openProject(id)) navigate(path); };
+  const open = async (id: string) => { if (await openProject(id)) navigate(workspaceFor(useApp.getState().current)); };
   const actions = [
     { title: 'Website or app', text: 'Draw it as a flowchart — pages are boxes, buttons are arrows — and get a real working site.', icon: <LayoutTemplate className="h-5 w-5" />, path: '/site?new=1' },
     { title: 'Program flowchart', text: 'Design the logic with flowchart shapes and generate code from it.', icon: <Workflow className="h-5 w-5" />, path: '/new?mode=flow' },

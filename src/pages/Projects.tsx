@@ -9,7 +9,7 @@ import { errorMessage, timeAgo } from '../lib/utils';
 import { pickFile, saveFile } from '../platform';
 import { dbGet } from '../lib/db';
 import type { Project } from '../lib/types';
-import { projectBackupJson, unwrapProjectJson } from '../lib/actions';
+import { projectBackupJson, unwrapProjectJson, workspaceFor } from '../lib/actions';
 import { slugify } from '../engine/codegen/shared';
 
 export default function Projects() {
@@ -21,7 +21,6 @@ export default function Projects() {
   const deleteProject = useApp((s) => s.deleteProject);
   const duplicateProject = useApp((s) => s.duplicateProject);
   const importProjectObject = useApp((s) => s.importProjectObject);
-  const updateProject = useApp((s) => s.updateProject);
   const toast = useApp((s) => s.toast);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'updated' | 'name' | 'created'>('updated');
@@ -50,7 +49,9 @@ export default function Projects() {
   }, [projects, q, sort]);
 
   const open = async (id: string) => {
-    if (await openProject(id)) navigate(next && next.startsWith('/') ? next : '/code');
+    // Open into the workspace that matches the project's type (site → builder, ML → ML builder,
+    // otherwise the code editor) unless the user arrived here with an explicit destination.
+    if (await openProject(id)) navigate(next && next.startsWith('/') ? next : workspaceFor(useApp.getState().current));
   };
 
   const doImport = async () => {
@@ -75,9 +76,10 @@ export default function Projects() {
 
   const saveRename = async () => {
     if (!rename) return;
-    if (current?.id !== rename.id) await openProject(rename.id);
-    updateProject({ name: rename.name.trim().slice(0, 80) || 'Untitled project', description: rename.description.slice(0, 2000) });
-    setRename(null);
+    // Rename the selected project in place: never switches the active project and never touches
+    // whichever project happens to be open.
+    const ok = await useApp.getState().editProjectMeta(rename.id, { name: rename.name, description: rename.description });
+    if (ok) setRename(null);
   };
 
   return (

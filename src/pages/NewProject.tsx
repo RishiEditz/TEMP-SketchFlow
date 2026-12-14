@@ -57,7 +57,7 @@ export default function NewProject() {
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { id: 'code', title: 'Code', hint: 'Clean source code in 8 stacks (Python, JavaScript, TypeScript, React, Flask, Django, HTML).', icon: <Code2 className="h-4 w-4" />, go: () => setMode('flow') },
-            { id: 'website', title: 'Website', hint: 'Multi-page site with navigation, forms and lists — built page by page.', icon: <LayoutTemplate className="h-4 w-4" />, go: () => navigate('/site') },
+            { id: 'website', title: 'Website', hint: 'Multi-page site with navigation, forms and lists — built page by page.', icon: <LayoutTemplate className="h-4 w-4" />, go: () => navigate('/site?new=1') },
             { id: 'app', title: 'Application', hint: 'Screens and flows with working state, stored on the device.', icon: <PanelsTopLeft className="h-4 w-4" />, go: () => navigate('/site?new=1') },
             { id: 'ml', title: 'Machine learning', hint: 'Digit recognition, image/text classification, chatbot, prediction, analysis.', icon: <Brain className="h-4 w-4" />, go: () => navigate('/ml') },
           ].map((m) => (
