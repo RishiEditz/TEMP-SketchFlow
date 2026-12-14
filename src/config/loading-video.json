@@ -1,7 +1,7 @@
 {
-  "src": "./brand/loading.mp4",
+  "src": "./brand/sketchflow-loader.mp4",
   "focusX": 50,
   "focusY": 50,
-  "zoom": 1,
+  "zoom": 0.5625,
   "size": 220
 }

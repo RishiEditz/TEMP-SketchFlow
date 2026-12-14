@@ -45,6 +45,8 @@ interface AppState {
   /** Resolves true when everything is on disk, false when a save failed (saveError says why). */
   whenSaved(): Promise<boolean>;
   deleteProject(id: string): Promise<void>;
+  /** Renames/edits one project's metadata without switching the active project. Resolves false if it failed. */
+  editProjectMeta(id: string, patch: { name?: string; description?: string }): Promise<boolean>;
   duplicateProject(id: string): Promise<void>;
   importProjectObject(p: unknown): Promise<Project>;
   /** Saves a copy of the current project so a crash or bad import can be undone. */
@@ -307,12 +309,48 @@ export const useApp = create<AppState>((set, get) => {
       if (cur && cur.id === id && get().pendingSaves > 0) await get().whenSaved();
       await dbDelete('projects', id);
       await dbDelete('conversations', id);
-      const backups = await get().listBackups();
-      for (const b of backups) await dbDelete('conversations', b.id);
+      // Remove ONLY this project's backups (kind: 'backup', project.id === id). Backups of other
+      // projects live in the same store and must survive — deleting one project never touches them.
+      try {
+        const rows = await dbAll<{ id: string; kind?: string; project?: { id?: string } }>('conversations');
+        for (const r of rows) {
+          if (r.kind === 'backup' && r.project?.id === id) await dbDelete('conversations', r.id);
+        }
+      } catch { /* backup cleanup is best-effort; the project itself is already gone */ }
       if (get().current?.id === id) set({ current: null, saveState: 'saved' });
       set((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
       if (cur?.id === id) kvSet('lastProject', '').catch(() => {});
       track('feature', 'project.delete');
+    },
+
+    async editProjectMeta(id, patch) {
+      const name = patch.name?.trim().slice(0, 80);
+      const description = patch.description?.slice(0, 2000);
+      if (name !== undefined && !name) return false;
+      // The project being renamed is open → go through updateProject so its save state stays honest.
+      if (get().current?.id === id) {
+        get().updateProject({ ...(name !== undefined ? { name } : {}), ...(description !== undefined ? { description } : {}) });
+        return true;
+      }
+      // Otherwise write the target project directly: never switch the active project and never
+      // risk applying the rename to whichever project happens to be open.
+      const raw = await dbGet<Project>('projects', id);
+      if (!raw) {
+        get().toast({ kind: 'error', text: 'This project could not be found — it may have been deleted.' });
+        return false;
+      }
+      try {
+        const p = coerceProject(raw, true);
+        if (name !== undefined) p.name = name || 'Untitled project';
+        if (description !== undefined) p.description = description;
+        p.updatedAt = Date.now();
+        await dbPut('projects', p);
+        await get().refreshProjects();
+        return true;
+      } catch (e) {
+        get().toast({ kind: 'error', text: `Rename failed: ${errorMessage(e)}` });
+        return false;
+      }
     },
 
     async duplicateProject(id) {

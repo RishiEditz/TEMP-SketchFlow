@@ -42,12 +42,20 @@ export function TypingTicker({ words = LOADING_WORDS, className }: { words?: str
   );
 }
 
-/** The loading animation: the user's video when public/brand/loading.mp4 exists (muted, looped,
- *  centred on the subject via loading-video.json), otherwise the breathing logo. */
+/** The loading animation: the supplied reveal video (public/brand/sketchflow-loader.mp4, muted,
+ *  looped, centred via loading-video.json). Falls back to the static logo when the video is
+ *  missing, fails to decode, or the user prefers reduced motion. */
 export function LoadingMark({ size = 120, className }: { size?: number; className?: string }) {
   const v = BRAND.loadingVideo;
   const [failed, setFailed] = useState(false);
-  if (!v.available || failed) return <img src={BRAND.logoLarge} alt="" width={size / 2} height={size / 2} className={cx('animate-pulse rounded-xl', className)} />;
+  const [still] = useState(reduceMotion);
+  if (!v.available || failed || still) {
+    return (
+      <div className={cx('relative overflow-hidden rounded-[22%] bg-black', className)} style={{ width: size, height: size }} aria-hidden>
+        <img src={BRAND.logo} alt="" className="absolute left-1/2 top-1/2 h-1/2 w-1/2 -translate-x-1/2 -translate-y-1/2 object-contain" />
+      </div>
+    );
+  }
   return (
     <div className={cx('relative overflow-hidden rounded-[22%] bg-black', className)} style={{ width: size, height: size }} aria-hidden>
       <video

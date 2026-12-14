@@ -7,12 +7,12 @@ export const BRAND = {
   tagline: 'Sketch the flow. Get working software.',
   logo: './brand/mark-64.png',
   logoLarge: './brand/mark-192.png',
-  logoFull: './brand/logo-full.png',
+  logoFull: './brand/sketchflow-logo.png',
   version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
   /** Internal storage key. Kept from the earlier working name so existing projects are not lost. */
   storageKey: 'flowgenesis',
   fileExt: 'sketchflow',
   repoUrl: '',
-  /** Loading animation (public/brand/loading.mp4, muted). Centre/zoom: src/config/loading-video.json. */
+  /** Loading animation (public/brand/sketchflow-loader.mp4, muted, looped). Centre/zoom: src/config/loading-video.json. */
   loadingVideo: { ...loadingVideo, available: typeof __HAS_LOADING_VIDEO__ === 'boolean' && __HAS_LOADING_VIDEO__ },
 };

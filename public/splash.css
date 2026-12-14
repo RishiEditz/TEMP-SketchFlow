@@ -7,7 +7,13 @@
 @keyframes sf-words { 0% { content: "Sketching flowcharts"; } 20% { content: "Connecting nodes"; } 40% { content: "Planning pages"; } 60% { content: "Wiring buttons"; } 80% { content: "Generating code"; } }
 @keyframes sf-blink { 50% { opacity: 0; } }
 @keyframes sf-breathe { 0%, 100% { opacity: .85; transform: scale(.98); } 50% { opacity: 1; transform: scale(1); } }
-/* Loading video (added by the build when public/brand/loading.mp4 exists): centred via left/top 50% + translate. */
-.sf-video { position: relative; overflow: hidden; border-radius: 28px; background: #000; }
+/* Loading video (added by the build when public/brand/sketchflow-loader.mp4 exists): centred via
+   left/top 50% + translate. Hidden by default; shown only when the user allows motion. The static
+   logo (.sf-splash-logo) stays as the reduced-motion and video-failure fallback. */
+.sf-video { display: none; position: relative; overflow: hidden; border-radius: 28px; background: #000; }
 .sf-video video { position: absolute; left: 50%; top: 50%; width: auto; max-width: none; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sf-video { display: block; }
+  .sf-splash:has(.sf-video) .sf-splash-logo { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .sf-splash img, .sf-type span::before, .sf-type span::after { animation: none; } }

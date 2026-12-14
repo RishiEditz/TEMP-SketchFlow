@@ -6,16 +6,21 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-// Loading animation: drop a video at public/brand/loading.mp4 and it is used automatically (startup
-// splash + in-app loading screen). Centre and zoom are set in src/config/loading-video.json.
-const hasLoadingVideo = existsSync(new URL('./public/brand/loading.mp4', import.meta.url));
+// Loading animation: the supplied reveal video lives at public/brand/sketchflow-loader.mp4 and is
+// used automatically (startup splash + in-app loading screen). The static logo stays in the HTML so
+// CSS can fall back to it for prefers-reduced-motion or video failure.
+// Centre and zoom are set in src/config/loading-video.json.
+const hasLoadingVideo = existsSync(new URL('./public/brand/sketchflow-loader.mp4', import.meta.url));
 const video = JSON.parse(readFileSync(new URL('./src/config/loading-video.json', import.meta.url), 'utf8'));
 const loadingVideoPlugin = {
   name: 'sketchflow-loading-video',
   transformIndexHtml(html: string) {
     if (!hasLoadingVideo) return html;
     const style = `height:${100 * video.zoom}%;transform:translate(-${video.focusX}%,-${video.focusY}%)`;
-    return html.replace(/<img src="\.\/brand\/logo-full\.png"[^>]*\/>/, `<div class="sf-video" style="width:${video.size}px;height:${video.size}px"><video src="${video.src}" autoplay muted loop playsinline preload="auto" aria-hidden="true" style="${style}"></video></div>`);
+    return html.replace(
+      /<img src="\.\/brand\/logo-full\.png"[^>]*\/>/,
+      `<img class="sf-splash-logo" src="./brand/sketchflow-logo.png" alt="" width="240" height="240" /><div class="sf-video" style="width:${video.size}px;height:${video.size}px"><video src="${video.src}" autoplay muted loop playsinline preload="auto" aria-hidden="true" style="${style}"></video></div>`,
+    );
   },
 };
 

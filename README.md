@@ -53,7 +53,7 @@ Requirements: Node.js 20+. Local AI needs a browser with WebGPU (recent Chrome o
 
 ### Loading animation (your own video)
 
-Put a video at `public/brand/loading.mp4` and rebuild. It then replaces the logo on the startup splash and on in-app loading screens. It always plays **muted** and looped, inline on phones. Nothing else is needed: the build detects the file, and with no file the breathing logo is used.
+The branded reveal video ships at `public/brand/sketchflow-loader.mp4` and plays on the startup splash and in-app loading screens. It always plays **muted**, looped and inline on phones, and is automatically replaced by the static logo (`public/brand/sketchflow-logo.png`) when the user prefers reduced motion or the video cannot play. Nothing else is needed: the build detects the file, and with no file the static logo is used.
 
 If the subject isn't in the middle of the video, set the point to centre on in `src/config/loading-video.json`. `focusX` / `focusY` are percentages of the video's width and height: `50,50` is the middle, and e.g. `30,45` centres a subject that sits left of centre and a bit high. `zoom` (1 = fit height, 1.3 = 30 % closer) and `size` (splash box in px) are set there too. Keep the file small (a few seconds, under ~2 MB, H.264 MP4), because the splash loads it before the app starts.
 
