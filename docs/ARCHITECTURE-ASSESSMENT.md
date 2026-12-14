@@ -96,9 +96,9 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 | # | Stage | Status |
 |---|---|---|
 | 0 | Brand assets + splash (§13); delete/rename store fixes | **DONE** (`3547aac`) |
-| 1 | Open-by-type routing, Website start, rename-in-place (correct fixes preserved per §17) | **DONE** (tests green, committing with this doc) |
-| 2 | Understanding pipeline: arbitrary idea → flowchart + questions (§2C/§5/§9) | in progress |
-| 3 | Function/subprocess real codegen or blocking; editor body editing (§10) | next |
+| 1 | Open-by-type routing, Website start, rename-in-place; this assessment (§16/§17) | **DONE** (`463c654`) |
+| 2 | Understanding pipeline: arbitrary idea → flowchart + questions (§2C/§5/§9) — 12 unit tests + 1 UI e2e | **DONE** (`09e0b0a`) |
+| 3 | Function bodies in IR + real codegen or blocking + inspector editor (§10) — 7 tests incl. python run e2e | **DONE** (`4cc4efb`) |
 | 4 | Application engine (§7) | planned |
 | 5 | Website directions + type-specific questions (§6) | planned |
 | 6 | Universal classification + engine contract (§4/§8) | planned |
