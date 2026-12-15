@@ -28,23 +28,23 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 
 | Spec | Requirement | Current state | Verdict |
 |---|---|---|---|
-| §1 | Flowchart = heart, directly drives implementation | IR drives the 8 code stacks, but **not** website generation (separate `SitePlan`) nor application generation (which does not exist); function nodes compile to stubs | **PARTIAL** |
+| §1 | Flowchart = heart, directly drives implementation | IR drives the 8 code stacks; function nodes compile to **real bodies** (Stage 3) with blocking when undefined; applications import `workflow.js` compiled from the same flowchart; websites keep plan+flowchart as two views of one model (SiteMapEditor edits both at once) and the visitor flowchart regenerates from the plan | **DONE** |
 | §2A | Hand-drawn image → editable flowchart with confidence display | Works end-to-end (recognise → correct → edit → generate); confidence exists per shape; loop/structure reconstruction is basic | **PARTIAL** — strengthen structure recovery + surface uncertainty more visibly |
 | §2B | First-class visual editor incl. **search in diagrams** and functions/subprocesses | Everything present **except**: diagram search, function/subprocess **bodies** (IR has no body concept) | **PARTIAL** |
-| §2C | Text → meaningful flowchart for **arbitrary** descriptions; ask contextual questions when ambiguous | Steps language: strong. Recipes: 18 fixed ideas. **Any other idea → no flowchart** (`planFlow` returns `{kind:'idea'}` → user is asked to write steps instead) | **MISSING** (the understanding layer) — highest priority |
+| §2C | Text → meaningful flowchart for **arbitrary** descriptions; ask contextual questions when ambiguous | `understand.ts` pipeline (Stage 2, 12 tests): any description → flowchart + questions; `planFlow` prefers understanding for idea-like text; study-partner-style questions surface as open questions in editors | **DONE** |
 | §3 | One unified representation for all three inputs → understanding → blueprint → code | Single `Workflow` IR shared by editor/image/steps ✓; **no understanding/blueprint stage**; site/app bypass the Workflow | **PARTIAL**, redesign the pipeline around the IR |
-| §4 | Universal creation, no fixed catalogue | Creation UI offers Website / Application / ML / Pre-built — a fixed list; no classification of unfamiliar ideas | **MISSING** |
+| §4 | Universal creation, no fixed catalogue | `classify.ts` (Stage 6): 11-category signal registry + requirements-domain corroboration; unfamiliar ideas fall through to the flowchart engine with low confidence + questions — never rejected; engine overridable in the UI | **DONE** |
 | §5 | Extensible understanding (purpose, users, features, I/O, architecture, tech, deps, limits); not keyword-only | `requirements.ts` = domain regexes (student/library/inventory…); no pipeline, no architecture/tech plan output, no ambiguity questions | **REDESIGN** into staged extractor pipeline |
-| §6 | Website: description → flowchart → pages → questions → **multiple distinct design directions** → generate → test → export | Description → plan → generate works; interview questions exist but are not site-type-specific; **no design directions**; starters listed before user's idea | **PARTIAL** |
-| §7 | Application: flowchart → screens/nav/modules/data → questions → design directions → real multi-screen app → test → export; honest source-vs-installer claims | **Application = website builder with a different label** (`AppGate`/blueprints); no screens/data model, no `/app` workspace | **MISSING** (largest build) |
-| §8 | Shared foundation + specialized engines, addable without rewrites | Scattered modules (site/, ml/, blueprints/, codegen/) with **no shared engine contract** | **REDESIGN** |
-| §9 | Study-partner example understood as documents+extraction+grounded QA+quizzes, not "chatbot website" | Would fail today (no recipe match → no flowchart) | **MISSING** — acceptance test for §5 |
-| §10 | Meaningful code; **no `return 0`/placeholder functions**; block and explain when unsupported | Logic nodes → real code ✓; **function/subprocess → `return 0` (JS) / docstring+`return 0` (Python)** — explicitly banned; validation gating ✓; warnings ✓ | **REPLACE** the stub emission |
+| §6 | Website: description → flowchart → pages → questions → **multiple distinct design directions** → generate → test → export | Description-first start + guided interview (contextual asks) + starters kept separate; **four structurally different design directions** (Stage 5) with live real-site previews chosen before the first build and refinable later; generate/test/export wired; page-type-specific questions exist in the interview | **DONE** |
+| §7 | Application: flowchart → screens/nav/modules/data → questions → real multi-screen app → test → export; honest source-vs-installer claims | `planApp` → purpose/users/screens/entities/nav/ops/deps/questions; generic runtime (CRUD, validation, search, persistence, flowchart runner, function cards); README source-vs-APK/EXE/SDK matrix; non-CRUD operation-driven apps run their flowchart from the dashboard (Stage 4 + verification) | **DONE** |
+| §8 | Shared foundation + specialized engines, addable without rewrites | `engines.ts` contract (route, blurb, representations, honest status) + `projectEngine`/`engineRoute`/`generateFiles` single dispatch; classification → engine mapping; adding a category = one registry entry | **DONE** |
+| §9 | Study-partner example understood as documents+extraction+grounded QA+quizzes, not "chatbot website" | Understanding asks grounded questions instead of guessing; full documents→extraction→grounded-QA→quizzes product flow is assembled from existing pieces but not one guided journey | **PARTIAL** |
+| §10 | Meaningful code; **no `return 0`/placeholder functions**; block and explain when unsupported | Logic nodes → real code ✓; **function/subprocess → `return 0` (JS) / docstring+`return 0` (Python)** — explicitly banned; validation gating ✓; warnings ✓ | **DONE** (Stage 3: real bodies + `WorkflowInvalidError` blocking; 21 gen tests) |
 | §11 | Validation, tests, execution, preview, packaging as connected stages; never claim untested | Sandbox execution, generated-project tests, CI artifacts exist; claims are evidence-based | **DONE** (keep) |
-| §12 | Professional product UX; first screen presents the three input methods; not a generic dashboard | Currently a generic dashboard of tools; three inputs not presented at entry; onboarding partial | **REDESIGN** first screen + entry flow |
+| §12 | Professional product UX; first screen presents the three input methods; not a generic dashboard | Dashboard action cards + New Project's three equal tabs (Describe / Draw / Scan) + builder callouts; scan tab explains confidence/correction | **DONE** |
 | §13 | Supplied brand assets, reduced-motion, static fallback, no startup delay | Integrated (`3547aac`), verified in build | **DONE** |
 | §14 | Free-first; honest disclosure of keys/GPU/SDK/backend needs | WebLLM local, Pyodide local, CDN consent gates; feedback optional; no paid API | **DONE** (keep discipline) |
-| §15 | Modular architecture with contracts between concerns | Reasonable file separation; **missing contracts** (engine interface, understanding interface) | **REDESIGN** incrementally |
+| §15 | Modular architecture with contracts between concerns | Contracts exist now: Workflow IR (inputs), EngineDef (codegen/workspace), CategoryDef (classification), SitePlan/AppPlan (structured blueprints) | **DONE** incrementally |
 | §16 | This assessment | This document | **DONE** |
 | §17 | Systematic stages, working software over plans, preserve correct fixes | Fixes from the previous cycle preserved (delete/rename/routing — see C); this document is followed by implementation stages | in progress |
 | §18 | Work only in `RishiEditz/TEMP-SketchFlow`; preserve history; never touch original | All work on `arena/d5d79814-temp-sketchflow`; original repo untouched; brand commit integrated via merge, no force-push | **DONE** |
@@ -99,8 +99,43 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 | 1 | Open-by-type routing, Website start, rename-in-place; this assessment (§16/§17) | **DONE** (`463c654`) |
 | 2 | Understanding pipeline: arbitrary idea → flowchart + questions (§2C/§5/§9) — 12 unit tests + 1 UI e2e | **DONE** (`09e0b0a`) |
 | 3 | Function bodies in IR + real codegen or blocking + inspector editor (§10) — 7 tests incl. python run e2e | **DONE** (`4cc4efb`) |
-| 4 | Application engine (§7): plan derivation (purpose/users/screens/nav/data/ops/deps/questions), unified-flowchart generation, generic app runtime (CRUD/nav/validation/search/persistence/flowchart panel/function cards), App Builder page, strict-mode codegen fix — 10 tests incl. full jsdom run of a generated app | **DONE** (this commit) |
-| 5 | Website directions + type-specific questions (§6) | planned |
-| 6 | Universal classification + engine contract (§4/§8) | planned |
-| 7 | First-screen three-input UX + stage transparency (§12) | planned |
-| 8 | Scenario A–E verification runs + §20 report | planned |
+| 4 | Application engine (§7): plan derivation, unified-flowchart generation, generic app runtime, App Builder page, strict-mode codegen fix — 10 tests incl. a full jsdom run of a generated app | **DONE** (`b9b5e61`) |
+| 5 | Website design directions (4 structurally different, live previews, pre-build picker) + shared in-app ConfirmHost (§6) | **DONE** (`b6288cd`) |
+| 6 | Universal classification + engine contract (§4/§8): category registry, unfamiliar fallback, engines.ts dispatch | **DONE** (`99baf93`) |
+| 7 | Three equal creation inputs (§12) + AppBuilder verification, non-CRUD apps, dashboard runner fix | **DONE** (`231b7aa`) |
+| 8 | Shared UX completion (zero native confirms, incl. generated code) + image→code & text→code journey tests | **DONE** (`3074c6a`) |
+| 9 | Scenario A–E + unfamiliar/invalid/unsupported verification runs + §20 final report | in progress |
+
+
+## E. Capability status (five labels) — kept current
+
+### Implemented and tested (automated evidence in this repo)
+- Unified Workflow IR shared by all three inputs; visual editor (React Flow, undo/redo, export, function-body inspector); NL steps parser + understanding pipeline (text → flowchart + contextual questions, 12 tests); Sketch2Code image → corrected editable flowchart → code (ui tests, incl. generate).
+- Codegen to 8 stacks with validation gating, blocking on undefined functions (§10), function bodies emitted for JS/TS/Python (Python executed under `python3` in tests), state-machine fallback, workflow JSON/SVG in every export.
+- Website engine: description/interview/starter → plan → four structurally different design directions (live real-site previews, chosen before first build) → hash-routed site with working nav/forms/validation/lists/responsive CSS → generate/preview/ZIP (site + directions + functional-execution tests).
+- Application engine: description → plan (purpose/users/screens/entities/ops/deps/questions) → runtime with CRUD, validation, search, pagination, persistence, flowchart runner and dashboard function cards; operation-driven (non-CRUD) apps run their flowchart; AppBuilder UI tests for create/edit/regenerate/navigate/ZIP; README source-vs-APK/EXE honesty.
+- Universal classification (11 categories + unfamiliar fallback, never rejects) and engine contract (single dispatch for workspace + codegen); New Project classification card with engine override.
+- Three equal creation inputs on New Project (Describe / Draw / Scan) + dashboard action cards; shared ConfirmHost — zero native `confirm()` left in `src` (generated code uses two-step inline delete).
+- Storage/backup/import-export, PWA/offline, branding (§13), CI artifacts (APK/EXE on the fork), honesty infrastructure.
+
+### Implemented but untested (works by inspection; no dedicated automated test yet)
+- SiteBuilder interview/starter creation paths beyond the direction-picker journey (covered indirectly by site tests, not as full UI journeys).
+- ML builder UI flows (engine itself has 9/9 generated-project tests; the page has smoke coverage only).
+- Assistant chat flows have tests, but no end-to-end “assistant creates a project” journey test.
+- Direction changes made from the Look & name modal after initial build (engine tested; UI row not click-tested).
+- axe-core accessibility passes cover Dashboard + Flowchart Editor only.
+
+### Partial
+- §9 study-partner: grounded questions exist, but documents → extraction → grounded QA → quizzes is not one guided journey.
+- Image recognition structure recovery (loops/branches from sketches) is basic; confidence is per-shape.
+- Website flowchart ↔ plan: SiteMapEditor edits both views of one model, but hand-edits to the visitor-flow workflow itself do not re-drive site generation (the plan does).
+- Diagram search (§2B) not implemented.
+
+### Planned
+- §20 final report with the five labels after scenario A–E verification runs (stage 9).
+- Website design-direction refinement beyond the four shipped directions; site-type-specific question depth in the interview.
+
+### Unsupported (honestly blocked or out of scope — never faked)
+- Compiling real APK/EXE/iOS binaries inside this environment (no Android SDK/Xcode/Windows toolchain for Pages-only deployment) — README/UI name the required free SDKs; CI on the fork builds APK/EXE artifacts.
+- Backend, accounts, cloud sync, multi-user, paid APIs — excluded by product constraints; plans state “no server, no account”.
+- Anything marked `planned` in the engine registry is never presented as working.
