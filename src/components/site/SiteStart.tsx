@@ -1,10 +1,11 @@
 // Start a website or app as a flowchart: pick a starter (no typing), or draft one from a sentence.
 import { useDeferredValue, useMemo, useState } from 'react';
-import { ArrowRight, MessageSquareText, Sparkles } from 'lucide-react';
+import { ArrowRight, MessageSquareText, ScanLine, Sparkles } from 'lucide-react';
 import type { SitePlan } from '../../engine/site/model';
 import { STARTERS, layoutPlan, planFromStarter } from '../../engine/site/graph';
 import { planFromIdea } from '../../engine/site/suggest';
 import { appForIdea } from '../../engine/blueprints';
+import { navigate } from '../../lib/router';
 import { AppGate } from './AppGate';
 import { MiniMap, Understood } from './Understood';
 import { Button, Input, Textarea } from '../ui';
@@ -79,9 +80,14 @@ export function SiteStart({ initialIdea, onCreate, onInterview }: { initialIdea:
           </form>
         </div>
       )}
-      <button type="button" onClick={onInterview} className="inline-flex items-center gap-1.5 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-white">
-        <MessageSquareText className="h-3.5 w-3.5" /> Prefer answering questions page by page? Use the guided interview
-      </button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <button type="button" onClick={onInterview} className="inline-flex items-center gap-1.5 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-white">
+          <MessageSquareText className="h-3.5 w-3.5" /> Prefer answering questions page by page? Use the guided interview
+        </button>
+        <button type="button" onClick={() => navigate('/sketch')} className="inline-flex items-center gap-1.5 text-[12px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-white">
+          <ScanLine className="h-3.5 w-3.5" /> Drew it on paper? Scan a hand-drawn flowchart instead
+        </button>
+      </div>
     </div>
   );
 }

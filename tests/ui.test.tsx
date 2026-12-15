@@ -582,3 +582,28 @@ describe('universal classification on New Project', () => {
     expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0); // contextual questions listed
   });
 });
+
+describe('three equal creation inputs', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/new';
+    await useApp.getState().init();
+    useApp.setState({ current: null, ready: true });
+  });
+  afterEach(() => cleanup());
+
+  it('New Project offers describe, draw and scan as three equal tabs', async () => {
+    const NewProject = (await import('../src/pages/NewProject')).default;
+    render(<NewProject />);
+    expect(screen.getByRole('tab', { name: /Describe it/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Draw it/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Scan a sketch/ })).toBeTruthy();
+    expect(screen.getByText(/same editable flowchart/)).toBeTruthy();
+
+    // The scan tab explains the correction/confidence flow and links into Sketch2Code.
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /Scan a sketch/ })); });
+    expect(screen.getByText(/low-confidence shapes are highlighted/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Open Sketch2Code/ })); });
+    expect(window.location.hash).toBe('#/sketch');
+  });
+});

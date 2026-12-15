@@ -231,6 +231,48 @@ describe('scenario E end-to-end: the generated app actually runs', () => {
 
 });
 
+describe('operation-driven app (no CRUD): calculator / utility', () => {
+  const loadShell = (html: string) => {
+    const body = html.replace(/^([\s\S]*?<body[^>]*>)/, '').replace(/<\/body>([\s\S]*)$/, '');
+    document.body.innerHTML = body;
+  };
+  const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
+
+  it('plans a calculator with calculate operations, a dashboard runner, and runs its flowchart', async () => {
+    const { plan, understanding } = planApp('convert celsius to fahrenheit');
+    // Operation-driven: no records, but the calculator operation is recognised.
+    expect(plan.operations).toContain('calculate');
+    expect(plan.entities).toHaveLength(0);
+    expect(plan.screens.map((s) => s.id)).toEqual(['dashboard', 'about']);
+
+    const gen = generateAppProject({ plan, workflow: understanding.workflow, name: 'Converter' });
+    const code = bundle(gen.files, 'app.js', { externals: {}, css: 'ignore' });
+    loadShell(gen.files['index.html']);
+    window.localStorage.clear();
+    window.location.hash = '';
+    window.eval(code);
+
+    // The dashboard hosts the flowchart runner — the app's actual functionality.
+    await waitFor(() => expect($('#runFlow')).toBeTruthy());
+    expect($('#runFlow')!.textContent).toContain('Run flowchart');
+    ($('#runFlow') as HTMLButtonElement).click();
+    await waitFor(() => expect($('#flowLog')!.textContent).toContain('✓ finished'));
+    expect($('#flowLog')!.textContent).not.toContain('Error:');
+
+    // The process step the description didn't define stays an honest TODO comment — no invented math.
+    expect(gen.files['workflow.js']).toContain('// TODO: Convert celsius to fahrenheit');
+    expect(gen.files['workflow.js']).not.toContain('return 0');
+  });
+
+  it('BMI calculator is recognised as an operation, not forced into CRUD screens', () => {
+    const { plan } = planApp('BMI calculator with height and weight');
+    expect(plan.operations).toContain('calculate');
+    expect(plan.entities).toHaveLength(0);
+    expect(plan.screens.some((s) => s.kind === 'list')).toBe(false);
+    expect(plan.questions.length).toBeGreaterThan(0); // asks for input/output instead of inventing
+  });
+});
+
 describe('storage safety', () => {
   it('coerceAppPlan round-trips a real plan and rejects garbage', () => {
     const { plan } = planApp(EXPENSES);

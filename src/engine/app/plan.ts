@@ -137,19 +137,14 @@ function usersOf(text: string): string[] {
 /* ------------------------------------------------------------------ screen derivation */
 
 function planScreens(
-  text: string,
   entities: AppEntity[],
   explicitScreens: string[],
 ): { screens: AppScreen[]; notes: string[] } {
   const notes: string[] = [];
   const screens: AppScreen[] = [];
-  const wantsDashboard =
-    entities.length > 0 ||
-    /\b(?:dashboard|overview|stats?|statistics|track(?:ing)?|summary|monitor|report|progress)\b/i.test(text);
-
-  if (wantsDashboard) {
-    screens.push({ id: 'dashboard', name: 'Dashboard', kind: 'dashboard', links: [], description: 'Overview and quick actions.' });
-  }
+  // Every app starts with a dashboard: it hosts the stats AND the flowchart runner, so
+  // operation-driven apps (calculators, converters, utilities) can execute their logic too.
+  screens.push({ id: 'dashboard', name: 'Dashboard', kind: 'dashboard', links: [], description: 'Overview, quick actions and the flowchart runner.' });
 
   for (const e of entities) {
     const base = slug(e.name);
@@ -166,7 +161,7 @@ function planScreens(
   screens.push({ id: 'about', name: 'About', kind: 'info', links: [], description: 'What this app is for.' });
 
   if (!entities.length && !explicitScreens.length) {
-    notes.push('No data or screens were recognised yet — the app starts with an About screen; add a flowchart step or describe what it should manage to grow it.');
+    notes.push('No data or screens were recognised yet — you get a Dashboard (with the flowchart runner) and an About screen; add a flowchart step or describe what it should manage to grow it.');
   }
 
   // Navigation: dashboard fans out, lists and forms loop back, everything can reach About.
@@ -204,7 +199,7 @@ function operationsOf(text: string, entities: AppEntity[], screens: AppScreen[])
   }
   if (/\b(?:search|find|filter|lookup)\b/i.test(text)) ops.add('search');
   if (/\b(?:sort|order\s+by)\b/i.test(text)) ops.add('sort');
-  if (/\b(?:calculate|compute|totals?|sums?|average|count|score|convert)\b/i.test(text)) ops.add('calculate');
+  if (/\b(?:calculat\w*|compute|totals?|sums?|average|count|score|convert)\b/i.test(text)) ops.add('calculate');
   if (/\b(?:report|stats|chart|graph|summary|dashboard|progress)\b/i.test(text)) ops.add('report');
   if (/\b(?:login|sign\s?in|register|account|password|auth)\b/i.test(text)) ops.add('authentication');
   if (/\b(?:export|download|csv|print)\b/i.test(text)) ops.add('export');
@@ -257,7 +252,7 @@ export function planApp(text: string): AppPlanResult {
     };
   });
 
-  const { screens, notes } = planScreens(t, entities, understanding.screens);
+  const { screens, notes } = planScreens(entities, understanding.screens);
   const operations = operationsOf(t, entities, screens);
   const target = targetOf(t);
   const dependencies = dependenciesOf(t, target, operations);

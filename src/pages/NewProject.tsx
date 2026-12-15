@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Brain, Code2, LayoutTemplate, PanelsTopLeft, Workflow, Wand2 } from 'lucide-react';
+import { Brain, Code2, LayoutTemplate, PanelsTopLeft, ScanLine, Workflow, Wand2 } from 'lucide-react';
 import { isBusinessWebsite, wantsSiteOrApp } from '../engine/site/suggest';
 import { isPersonalSite } from '../engine/site/profile';
 import { SitePlanCard } from '../components/site/SitePlanCard';
@@ -19,7 +19,7 @@ import { autoLayout } from '../engine/layout';
 
 export default function NewProject() {
   const route = useRoute();
-  const [mode, setMode] = useState<'describe' | 'flow'>(route.query.get('mode') === 'flow' ? 'flow' : 'describe');
+  const [mode, setMode] = useState<'describe' | 'flow' | 'image'>(route.query.get('mode') === 'flow' ? 'flow' : route.query.get('mode') === 'image' ? 'image' : 'describe');
   const [desc, setDesc] = useState('');
   const [planFor, setPlanFor] = useState<string | null>(null);
   // Universal classification (§4): category → engine → editable representation. The engine can
@@ -59,7 +59,7 @@ export default function NewProject() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="New project" subtitle="Describe the software, or start from an empty flowchart." />
+      <PageHeader title="New project" subtitle="Three equal ways in — describe it in words, draw it, or scan a hand-drawn sketch. All three become the same editable flowchart, and the flowchart becomes the code." />
       <Card className="mb-4 p-3">
         <div className="mb-1.5 text-[13px] font-semibold">What should SketchFlow build at the end?</div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -76,7 +76,16 @@ export default function NewProject() {
           ))}
         </div>
       </Card>
-      <Tabs className="mb-4" value={mode} onChange={setMode} items={[{ id: 'describe', label: 'Describe it', icon: <Wand2 className="h-3.5 w-3.5" /> }, { id: 'flow', label: 'Start from a flowchart', icon: <Workflow className="h-3.5 w-3.5" /> }]} />
+      <Tabs
+        className="mb-4"
+        value={mode}
+        onChange={setMode}
+        items={[
+          { id: 'describe', label: 'Describe it', icon: <Wand2 className="h-3.5 w-3.5" /> },
+          { id: 'flow', label: 'Draw it', icon: <Workflow className="h-3.5 w-3.5" /> },
+          { id: 'image', label: 'Scan a sketch', icon: <ScanLine className="h-3.5 w-3.5" /> },
+        ]}
+      />
       {mode === 'describe' ? (
         <div className="space-y-4">
           <Card className="p-4">
@@ -144,6 +153,26 @@ export default function NewProject() {
             </Card>
           )}
         </div>
+      ) : mode === 'image' ? (
+        <Card className="space-y-4 p-4">
+          <div>
+            <h2 className="text-sm font-semibold">Scan a hand-drawn flowchart</h2>
+            <p className="mt-0.5 text-[12px] text-neutral-500">
+              Photograph or upload a flowchart you drew on paper. SketchFlow recognises the shapes and connectors,
+              shows its confidence, lets you correct anything it mis-read, and turns it into the same editable
+              flowchart the other two methods produce — then the code follows from there.
+            </p>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-[13px] text-neutral-600 dark:text-neutral-300">
+              <li>Choose an image (processed on this device — nothing is uploaded).</li>
+              <li>Review the recognition: low-confidence shapes are highlighted for correction.</li>
+              <li>Create the project — the flowchart opens in the editor, ready to generate code.</li>
+            </ol>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" icon={<ScanLine className="h-4 w-4" />} onClick={() => navigate('/sketch')}>Open Sketch2Code</Button>
+            <Button variant="ghost" onClick={() => setMode('describe')}>Back to describing</Button>
+          </div>
+        </Card>
       ) : (
         <Card className="space-y-4 p-4">
           <Field label="Project name">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Grade calculator" maxLength={80} />}</Field>
