@@ -8,6 +8,7 @@ import { describe, expect, it, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useApp } from '../src/store/app';
 import { resetNavigationGuards } from '../src/lib/router';
+import { generateForCurrent } from '../src/lib/actions';
 
 // The Sketch2Code page talks to the real file picker and the OpenCV/Tesseract pipeline;
 // neither exists in jsdom, so only those two modules are mocked — everything else
@@ -352,6 +353,11 @@ describe('Sketch2Code: consent → recognise → correct → create', () => {
     expect(cur.workflow.nodes[1].label).toBe('Do the real work');
     expect(cur.workflow.edges).toHaveLength(2);
     expect(view.container.querySelector('img[alt="Uploaded flowchart sketch"]')).toBeTruthy();
+
+    // 6. …and that scanned flowchart generates real code — the full image → flowchart → code path.
+    const gen = generateForCurrent();
+    expect(gen.ok).toBe(true);
+    if (gen.ok) expect(Object.keys(gen.result.files).length).toBeGreaterThan(0);
   });
 
   it('cancel stops a running recognition and keeps the image on screen', async () => {
@@ -605,5 +611,32 @@ describe('three equal creation inputs', () => {
     expect(screen.getByText(/low-confidence shapes are highlighted/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Open Sketch2Code/ })); });
     expect(window.location.hash).toBe('#/sketch');
+  });
+});
+
+describe('text → flowchart → code journey', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/new';
+    await useApp.getState().init();
+    useApp.setState({ current: null, ready: true });
+  });
+  afterEach(() => cleanup());
+
+  it('a steps description creates the project, draws the flowchart and generates code', async () => {
+    const NewProject = (await import('../src/pages/NewProject')).default;
+    render(<NewProject />);
+    fireEvent.change(screen.getByLabelText(/What should the software do/), {
+      target: { value: 'Read a number from the user, double it, then print the result' },
+    });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Analyse & plan' })); });
+    const create = await screen.findByRole('button', { name: /Create project & generate code/ });
+    await act(async () => { fireEvent.click(create); });
+
+    await waitFor(() => expect(window.location.hash).toBe('#/code'));
+    const cur = useApp.getState().current!;
+    expect(cur.workflow.nodes.length).toBeGreaterThan(2); // the description became a flowchart
+    expect(Object.keys(cur.files).length).toBeGreaterThan(0); // …and the flowchart became code
+    expect(useApp.getState().toasts.some((t) => t.text.includes('Project created with'))).toBe(true);
   });
 });

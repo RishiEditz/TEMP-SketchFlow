@@ -149,7 +149,11 @@ describe('website mode generates a working multi-page site (executed, not string
     // Delete the first row (newest first, so Dinner) and storage follows.
     const firstRow = rows()[0];
     expect(firstRow.textContent).toContain('Dinner');
-    ([...firstRow.querySelectorAll('button')].find((b) => b.textContent === 'Delete') as HTMLButtonElement).click();
+    const delBtn = [...firstRow.querySelectorAll('button')].find((b) => b.textContent === 'Delete') as HTMLButtonElement;
+    delBtn.click(); // first arm — two-step delete, no native dialog
+    expect(delBtn.textContent).toBe('Sure?');
+    expect(rows().length).toBe(2);
+    delBtn.click(); // second click confirms
     expect(rows().length).toBe(1);
     const listKey = Object.keys(w.localStorage).find((k) => k.includes('list-'))!;
     const stored = JSON.parse(w.localStorage.getItem(listKey)!) as Array<{ description: string }>;

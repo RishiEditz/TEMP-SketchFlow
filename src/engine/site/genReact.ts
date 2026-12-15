@@ -286,7 +286,7 @@ export function ManagedList({ listKey }: { listKey: string }) {
             </div>
             <div className="row-actions">
               <button type="button" className="btn secondary small" onClick={() => { setEditing(r.id); setValues({ ...emptyValues(def.fields), ...r }); }}>Edit</button>
-              <button type="button" className="btn secondary small" onClick={() => { if (confirm('Delete this ' + def.item.toLowerCase() + '?')) setRows((x) => x.filter((y) => y.id !== r.id)); }}>Delete</button>
+              <button type="button" className="btn secondary small" onClick={(e) => { const b = e.currentTarget; if (b.dataset.armed) { setRows((x) => x.filter((y) => y.id !== r.id)); return; } b.dataset.armed = '1'; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Delete'; } }, 2500); }}>Delete</button>
             </div>
           </div>
         ))}

@@ -264,7 +264,12 @@ function initList(root, key) {
         submit.textContent = 'Save changes'; cancel.hidden = false; form.scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
       const del = document.createElement('button'); del.type = 'button'; del.className = 'btn secondary small'; del.textContent = 'Delete';
-      del.onclick = () => { if (confirm('Delete this ' + def.item.toLowerCase() + '?')) { rows = rows.filter((x) => x.id !== r.id); save(); render(); } };
+      del.onclick = () => {
+        // Two-step delete (same as the app engine): no native dialogs inside the generated site.
+        if (del.dataset.armed) { rows = rows.filter((x) => x.id !== r.id); save(); render(); return; }
+        del.dataset.armed = '1'; del.textContent = 'Sure?';
+        setTimeout(() => { if (del.isConnected && del.dataset.armed) { delete del.dataset.armed; del.textContent = 'Delete'; } }, 2500);
+      };
       actions.append(edit, del);
       row.append(body, actions);
       rowsEl.appendChild(row);

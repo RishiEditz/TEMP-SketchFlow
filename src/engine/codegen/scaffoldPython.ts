@@ -383,8 +383,8 @@ if __name__ == "__main__":
         {% for f in entity.fields %}<td>{% if f.type == 'boolean' %}{{ 'Yes' if row[f.name] else 'No' }}{% else %}{{ row[f.name] if row[f.name] is not none else '' }}{% endif %}</td>{% endfor %}
         <td>
           <a href="{{ url_for('edit_item', key=entity.key, item_id=row['id']) }}">Edit</a>
-          <form class="inline" method="post" action="{{ url_for('delete_item', key=entity.key, item_id=row['id']) }}" onsubmit="return confirm('Delete this item?')">
-            <button class="danger" type="submit">Delete</button>
+          <form class="inline" method="post" action="{{ url_for('delete_item', key=entity.key, item_id=row['id']) }}" onsubmit="return this.dataset.armed === '1'">
+            <button class="danger" type="submit" onclick="if (this.form.dataset.armed === '1') { return true; } this.form.dataset.armed = '1'; this.textContent = 'Sure?'; const b = this; setTimeout(() => { delete b.form.dataset.armed; b.textContent = 'Delete'; }, 2500); return false;">Delete</button>
           </form>
         </td>
       </tr>
