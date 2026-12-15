@@ -103,7 +103,7 @@ export function emitJsModule(p: Program, title: string, opts: { ts: boolean }): 
     lines.push(`export function ${name}(${params.map((x) => `${x}${ts ? ': any' : ''}`).join(', ')})${ts ? ': any' : ''} {`);
     for (const [v, t] of f.def.program.vars) {
       if (params.includes(v)) continue;
-      lines.push(`${IND}${v}${ts ? ': ' + tsType(t) : ''} = ${jsDefault(t)};`);
+      lines.push(`${IND}let ${v}${ts ? ': ' + tsType(t) : ''} = ${jsDefault(t)};`);
     }
     const fnBody = jsStmts(f.def.program.body, 1, ts);
     lines.push(...(fnBody.length ? fnBody : [`${IND}// (empty function body)`]));

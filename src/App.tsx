@@ -27,12 +27,14 @@ const Feedback = lazy(lazyWithReload(() => import('./pages/Feedback')));
 const About = lazy(lazyWithReload(() => import('./pages/About')));
 const SiteBuilder = lazy(lazyWithReload(() => import('./pages/SiteBuilder')));
 const MLBuilder = lazy(lazyWithReload(() => import('./pages/MLBuilder')));
+const AppBuilder = lazy(lazyWithReload(() => import('./pages/AppBuilder')));
 
 const ROUTES: Record<string, React.ComponentType> = {
   '/': Dashboard,
   '/assistant': Assistant,
   '/new': NewProject,
   '/site': SiteBuilder,
+  '/app': AppBuilder,
   '/ml': MLBuilder,
   '/projects': Projects,
   '/flow': FlowEditor,

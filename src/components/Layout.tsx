@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
+import { PanelsTopLeft,
   Bot, Code2, Download, FolderOpen, Home, Info, LifeBuoy, Menu, Moon, MonitorPlay, PanelLeftClose, PanelLeftOpen,
   Plus, ScanLine, LayoutTemplate, Settings as SettingsIcon, Sun, Workflow, X, CheckCircle2, AlertCircle, Loader2, Circle, Brain,
 } from 'lucide-react';
@@ -18,7 +18,8 @@ export const NAV: NavItem[] = [
   { path: '/', label: 'Dashboard', icon: <Home className="h-4 w-4" /> },
   { path: '/assistant', label: 'AI Assistant', icon: <Bot className="h-4 w-4" /> },
   { path: '/new', label: 'New Project', icon: <Plus className="h-4 w-4" /> },
-  { path: '/site', label: 'Website & App Builder', icon: <LayoutTemplate className="h-4 w-4" /> },
+  { path: '/site', label: 'Website Builder', icon: <LayoutTemplate className="h-4 w-4" /> },
+  { path: '/app', label: 'Application Builder', icon: <PanelsTopLeft className="h-4 w-4" /> },
   { path: '/ml', label: 'Machine Learning', icon: <Brain className="h-4 w-4" /> },
   { path: '/projects', label: 'My Projects', icon: <FolderOpen className="h-4 w-4" /> },
   { path: '/flow', label: 'Flowchart Editor', icon: <Workflow className="h-4 w-4" />, needsProject: true },

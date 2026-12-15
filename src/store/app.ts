@@ -2,7 +2,9 @@ import { coerceAppChoice } from '../engine/blueprints';
 import { coerceMLChoice } from '../engine/ml/choice';
 import { create } from 'zustand';
 import { coerceSitePlan } from '../engine/site/model';
+import { coerceAppPlan } from '../engine/app/plan';
 import type { SitePlan } from '../engine/site/model';
+import type { AppPlan } from '../engine/app/plan';
 import type { Project, ProjectMeta, Settings } from '../lib/types';
 import { DEFAULT_SETTINGS } from '../lib/types';
 import { dbAll, dbDelete, dbGet, dbPut, kvGet, kvSet, isQuotaError, StorageQuotaError } from '../lib/db';
@@ -37,7 +39,7 @@ interface AppState {
   refreshProjects(): Promise<void>;
   openProject(id: string): Promise<boolean>;
   closeProject(): Promise<void>;
-  createProject(input: { name: string; description?: string; stack?: StackId; requirements?: Partial<Requirements>; site?: SitePlan }): Promise<Project>;
+  createProject(input: { name: string; description?: string; stack?: StackId; requirements?: Partial<Requirements>; site?: SitePlan; appPlan?: AppPlan }): Promise<Project>;
   updateProject(patch: Partial<Project> | ((p: Project) => Partial<Project>)): void;
   /** Writes the current project now; resolves true when it is safely stored. */
   saveNow(): Promise<boolean>;
@@ -134,6 +136,7 @@ export function coerceProject(raw: unknown, keepId = true): Project {
     filesEdited: !!r.filesEdited,
     site: coerceSitePlan(r.site),
     app: coerceAppChoice(r.app),
+    appPlan: coerceAppPlan(r.appPlan),
     ml: coerceMLChoice(r.ml),
   };
 }
@@ -249,7 +252,7 @@ export const useApp = create<AppState>((set, get) => {
       kvSet('lastProject', '').catch(() => {});
     },
 
-    async createProject({ name, description = '', stack = 'html', requirements, site }) {
+    async createProject({ name, description = '', stack = 'html', requirements, site, appPlan }) {
       const now = Date.now();
       const p: Project = {
         id: uid('p_'),
@@ -262,6 +265,7 @@ export const useApp = create<AppState>((set, get) => {
         createdAt: now,
         updatedAt: now,
         ...(site ? { site } : {}),
+        ...(appPlan ? { appPlan } : {}),
       };
       const cur = get().current;
       if (cur && (get().saveState === 'unsaved' || get().pendingSaves > 0)) { debouncedSave.cancel(); await persistProject(cur); }

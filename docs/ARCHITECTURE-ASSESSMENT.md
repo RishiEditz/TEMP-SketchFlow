@@ -99,7 +99,7 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 | 1 | Open-by-type routing, Website start, rename-in-place; this assessment (§16/§17) | **DONE** (`463c654`) |
 | 2 | Understanding pipeline: arbitrary idea → flowchart + questions (§2C/§5/§9) — 12 unit tests + 1 UI e2e | **DONE** (`09e0b0a`) |
 | 3 | Function bodies in IR + real codegen or blocking + inspector editor (§10) — 7 tests incl. python run e2e | **DONE** (`4cc4efb`) |
-| 4 | Application engine (§7) | planned |
+| 4 | Application engine (§7): plan derivation (purpose/users/screens/nav/data/ops/deps/questions), unified-flowchart generation, generic app runtime (CRUD/nav/validation/search/persistence/flowchart panel/function cards), App Builder page, strict-mode codegen fix — 10 tests incl. full jsdom run of a generated app | **DONE** (this commit) |
 | 5 | Website directions + type-specific questions (§6) | planned |
 | 6 | Universal classification + engine contract (§4/§8) | planned |
 | 7 | First-screen three-input UX + stage transparency (§12) | planned |

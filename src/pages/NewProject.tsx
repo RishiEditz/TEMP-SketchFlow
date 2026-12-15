@@ -58,7 +58,7 @@ export default function NewProject() {
           {[
             { id: 'code', title: 'Code', hint: 'Clean source code in 8 stacks (Python, JavaScript, TypeScript, React, Flask, Django, HTML).', icon: <Code2 className="h-4 w-4" />, go: () => setMode('flow') },
             { id: 'website', title: 'Website', hint: 'Multi-page site with navigation, forms and lists — built page by page.', icon: <LayoutTemplate className="h-4 w-4" />, go: () => navigate('/site?new=1') },
-            { id: 'app', title: 'Application', hint: 'Screens and flows with working state, stored on the device.', icon: <PanelsTopLeft className="h-4 w-4" />, go: () => navigate('/site?new=1') },
+            { id: 'app', title: 'Application', hint: 'Describe it → screens, navigation and data → a real working app you can run and export.', icon: <PanelsTopLeft className="h-4 w-4" />, go: () => navigate('/app?new=1') },
             { id: 'ml', title: 'Machine learning', hint: 'Digit recognition, image/text classification, chatbot, prediction, analysis.', icon: <Brain className="h-4 w-4" />, go: () => navigate('/ml') },
           ].map((m) => (
             <button key={m.id} type="button" onClick={m.go} className="rounded-lg border border-neutral-200 p-2.5 text-left text-[12px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800">
