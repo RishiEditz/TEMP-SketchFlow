@@ -18,6 +18,11 @@ import { track } from '../evolve/stats';
 
 export interface Toast { id: string; kind: 'info' | 'success' | 'error' | 'warning'; text: string; action?: { label: string; run: () => void } }
 
+/** In-app confirmation request (replaces native window.confirm — see ConfirmHost). */
+export interface ConfirmRequest { id: string; title: string; message: string; confirmLabel?: string; danger?: boolean }
+/** Resolvers live outside state so only serialisable data is stored. */
+let confirmResolver: ((answer: boolean) => void) | null = null;
+
 /** saved = everything is on disk · saving = write in flight · unsaved = waiting for autosave · error = last write failed */
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 
@@ -34,6 +39,7 @@ interface AppState {
   /** Monotonic counter for saves that are still running. */
   pendingSaves: number;
   toasts: Toast[];
+  confirmReq: ConfirmRequest | null;
   init(): Promise<void>;
   setSettings(patch: Partial<Settings>): void;
   refreshProjects(): Promise<void>;
@@ -59,6 +65,10 @@ interface AppState {
   deleteBackup(id: string): Promise<void>;
   toast(t: Omit<Toast, 'id'>, ms?: number): void;
   dismissToast(id: string): void;
+  /** Shows the shared confirmation dialog; resolves true only when the user confirms. */
+  askConfirm(opts: { title: string; message: string; confirmLabel?: string; danger?: boolean }): Promise<boolean>;
+  /** Called by ConfirmHost with the user's answer (also on cancel/escape). */
+  resolveConfirm(answer: boolean): void;
 }
 
 export interface BackupEntry { id: string; name: string; at: number; why: string; files: number; nodes: number }
@@ -182,6 +192,7 @@ export const useApp = create<AppState>((set, get) => {
     saveState: 'saved',
     pendingSaves: 0,
     toasts: [],
+    confirmReq: null,
 
     async init() {
       try {
@@ -438,6 +449,21 @@ export const useApp = create<AppState>((set, get) => {
     },
     dismissToast(id) {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+    },
+
+    askConfirm(opts) {
+      return new Promise<boolean>((resolve) => {
+        // A second request cancels the first — only one dialog exists at a time.
+        confirmResolver?.(false);
+        confirmResolver = resolve;
+        set({ confirmReq: { id: uid('c'), ...opts } });
+      });
+    },
+    resolveConfirm(answer) {
+      const r = confirmResolver;
+      confirmResolver = null;
+      set({ confirmReq: null });
+      r?.(answer);
     },
   };
 });

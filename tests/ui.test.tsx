@@ -490,3 +490,55 @@ describe('flowchart editor: add, persist, undo/redo, delete', () => {
     expect(useApp.getState().current!.workflow.nodes.find((n) => n.id === 'fn1')!.body).toBeUndefined();
   });
 });
+
+describe('website creation: description → design direction → project', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/site?new=1';
+    await useApp.getState().init();
+    useApp.setState({ current: null, ready: true });
+  });
+  afterEach(() => cleanup());
+
+  it('shows four live design-direction previews and builds the chosen one', async () => {
+    const SiteBuilder = (await import('../src/pages/SiteBuilder')).default;
+    render(<SiteBuilder />);
+
+    // Describe the site and draw it.
+    const area = screen.getByLabelText('Describe your site');
+    await act(async () => { fireEvent.change(area, { target: { value: 'A website for my bakery called Sweet Crumbs with a menu and contact form' } }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Draw it/ })); });
+
+    // The picker appears BEFORE any project exists — nothing was silently defaulted.
+    await screen.findByRole('heading', { name: 'Choose a design direction' });
+    expect(useApp.getState().current).toBeNull();
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: /Modern minimal/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Editorial/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Bold block/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Soft & friendly/ })).toBeTruthy();
+    // Every preview is the real generated document, not a placeholder image.
+    const previews = document.querySelectorAll('iframe[title$="preview"]');
+    expect(previews).toHaveLength(4);
+    for (const f of previews) {
+      const doc = f.getAttribute('srcdoc') ?? '';
+      expect(doc).toContain('<style>');
+      expect(doc).toContain('const PAGES');
+    }
+
+    // Pick a direction → the project is created with it, plus plan, flowchart and initial build.
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Bold block/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Build with Bold block' })); });
+    await screen.findByText('Sweet Crumbs', { selector: 'h1' });
+
+    const cur = useApp.getState().current!;
+    expect(cur.site).toBeTruthy();
+    expect(cur.site!.style.direction).toBe('bold');
+    expect(cur.site!.style.font).toBe('sans');
+    expect(cur.files['styles.css']).toContain('direction: bold block');
+    expect(cur.workflow.nodes.length).toBeGreaterThan(2); // blueprint → unified flowchart
+    expect(cur.files['index.html']).toContain('<title>Sweet Crumbs</title>');
+    expect(window.location.hash).toBe('#/site');
+  });
+});

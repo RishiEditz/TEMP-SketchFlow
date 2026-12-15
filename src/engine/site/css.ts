@@ -1,5 +1,6 @@
 // Stylesheet shared by the HTML and React site generators (plain CSS, CSS variables, mobile-first).
-import type { SitePlan } from './model';
+import type { DirectionId, SitePlan } from './model';
+import { directionOf } from './directions';
 
 function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
@@ -181,5 +182,88 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 footer.site-footer { border-top: 1px solid var(--border); padding: 26px 20px; text-align: center; color: var(--muted); font-size: 0.85rem; background: var(--bg-2); }
 .has-bottom-nav footer.site-footer { padding-bottom: 90px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+` + directionCss(directionOf(plan.style));
+}
+
+/**
+ * Structural CSS overrides appended after the base stylesheet (later rules win at equal
+ * specificity). Each block re-composes layout/typography/depth — the point where a direction
+ * becomes more than a recolour.
+ */
+export function directionCss(id: DirectionId): string {
+  switch (id) {
+    case 'editorial':
+      return `
+/* ── direction: editorial ─────────────────────────────────────── */
+:root { --radius: 0px; }
+.section { max-width: 940px; padding: 54px 24px; }
+.page > .section + .section { border-top: 1px solid var(--border); }
+.section h2 { font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight: 700; letter-spacing: 0; }
+.section h2::after { width: 100%; height: 1px; border-radius: 0; background: var(--border); margin-top: 14px; }
+.section > p { max-width: 62ch; }
+.hero { text-align: left; padding: 84px 24px 64px; }
+.hero::before { display: none; }
+.hero h1 { margin-left: 0; max-width: 17ch; font-weight: 700; letter-spacing: -0.02em; }
+.hero p { margin-left: 0; }
+.hero .btns, .btns { justify-content: flex-start; }
+.btn { border-radius: 0; font-weight: 600; font-size: 0.88rem; letter-spacing: 0.06em; text-transform: uppercase; box-shadow: none; }
+.btn:hover { transform: none; filter: none; background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.btn.secondary:hover { background: var(--fg); color: var(--bg); }
+.nav-link { border-radius: 0; }
+.nav-link:hover, .nav-link.active { background: none; color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.card { box-shadow: none; border-radius: 0; }
+.grid > .card:hover { transform: none; box-shadow: none; border-color: var(--fg); }
+.tag { border-radius: 0; }
+.contact-list b, .skill-group h3 { letter-spacing: 0.1em; }
 `;
+    case 'bold':
+      return `
+/* ── direction: bold block ────────────────────────────────────── */
+:root { --radius: 4px; }
+.section { padding: 56px 20px; }
+.page > .section + .section { border-top: 3px solid var(--fg); }
+.section h2 { font-weight: 900; text-transform: uppercase; font-size: clamp(1.5rem, 4.5vw, 2.2rem); letter-spacing: -0.01em; }
+.section h2::after { width: 58px; height: 9px; border-radius: 0; }
+.hero { text-align: left; padding: 88px 20px 72px; border-bottom: 3px solid var(--fg); }
+.hero::before { display: none; }
+.hero h1 { margin-left: 0; max-width: 20ch; font-size: clamp(2.6rem, 9vw, 5rem); font-weight: 900; letter-spacing: -0.04em; }
+.hero p { margin-left: 0; max-width: 560px; font-weight: 550; }
+.hero .btns, .btns { justify-content: flex-start; }
+.btn { border-width: 2px; border-radius: var(--radius); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; box-shadow: 4px 4px 0 var(--fg); }
+.btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--fg); filter: none; }
+.btn:active { transform: translate(0, 0); box-shadow: 2px 2px 0 var(--fg); }
+.btn.secondary { box-shadow: 4px 4px 0 var(--border); }
+.card { border-width: 2px; box-shadow: 5px 5px 0 color-mix(in srgb, var(--fg) 16%, transparent); }
+.grid > .card:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 color-mix(in srgb, var(--fg) 22%, transparent); border-color: var(--fg); }
+.card h3 { font-weight: 800; }
+.price { font-weight: 900; }
+.stat strong { font-weight: 900; }
+.nav-link { font-weight: 800; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; border-radius: var(--radius); }
+.tag { border-radius: var(--radius); font-weight: 800; }
+`;
+    case 'soft':
+      return `
+/* ── direction: soft & friendly ───────────────────────────────── */
+:root { --radius: 22px; --bg-2: color-mix(in srgb, var(--accent-soft) 40%, var(--bg)); }
+[data-theme="dark"] { --bg-2: color-mix(in srgb, var(--accent-soft) 26%, #111318); }
+.section { padding: 56px 20px; }
+.section h2::after { width: 52px; height: 7px; border-radius: 999px; }
+.hero { padding-top: 84px; }
+.hero::before { background: radial-gradient(70% 80% at 50% 0%, var(--accent-glow), transparent 72%); }
+.hero h1 { max-width: 15ch; }
+.btn { border-radius: 999px; box-shadow: 0 12px 26px -12px var(--accent); }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -12px var(--accent); }
+.btn.secondary { border-radius: 999px; }
+.card { border: none; border-radius: 28px; box-shadow: var(--shadow-lift); padding: 26px; }
+.grid > .card:hover { border-color: transparent; box-shadow: 0 22px 44px -18px rgba(17, 19, 24, 0.35); }
+input, textarea, select { border-radius: 14px; }
+form.form, .list-form, .row, .contact-list li, details { border-radius: 26px; }
+details { padding: 16px 22px; }
+.tile { border-radius: 24px; }
+.chip { border-radius: 999px; }
+.nav-link { border-radius: 999px; }
+`;
+    default:
+      return '';
+  }
 }

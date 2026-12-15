@@ -38,6 +38,9 @@ export interface Section {
 /** x / y: position of the page box in the website flowchart. */
 export interface SitePage { id: string; name: string; sections: Section[]; x?: number; y?: number }
 
+export type DirectionId = 'minimal' | 'editorial' | 'bold' | 'soft';
+export const DIRECTION_IDS: DirectionId[] = ['minimal', 'editorial', 'bold', 'soft'];
+
 export interface SiteStyle {
   theme: 'light' | 'dark';
   accent: string;
@@ -46,6 +49,8 @@ export interface SiteStyle {
   nav: 'top' | 'bottom' | 'side';
   /** Visitors can switch light/dark with a toggle in the navigation. */
   themeToggle: boolean;
+  /** Structural design direction (layout/typography/depth) — see directions.ts. Undefined = minimal. */
+  direction?: DirectionId;
 }
 
 export interface SitePlan { version: 1; kind: 'website' | 'app'; name: string; tagline: string; style: SiteStyle; pages: SitePage[]; /** The description it was planned from (pages added later use it too). */ idea?: string }
@@ -149,6 +154,7 @@ export function coerceSitePlan(raw: unknown): SitePlan | undefined {
       corners: st.corners === 'sharp' ? 'sharp' : 'rounded',
       nav: st.nav === 'bottom' || st.nav === 'side' ? st.nav : st.nav === 'top' ? 'top' : base.nav,
       themeToggle: st.themeToggle !== false,
+      ...(DIRECTION_IDS.includes(st.direction as DirectionId) ? { direction: st.direction as DirectionId } : {}),
     },
     pages,
     ...(typeof r.idea === 'string' && r.idea.trim() ? { idea: r.idea.slice(0, 8000) } : {}),

@@ -335,7 +335,7 @@ export default function Assistant() {
                       <span className="text-[11px] text-neutral-500">{timeAgo(c.updatedAt)} · {c.count} messages{c.id === chatId ? ' · open' : ''}</span>
                     </button>
                     <Button size="sm" variant="ghost" icon={<Pencil className="h-4 w-4" />} aria-label={`Rename ${c.title}`} onClick={() => setRenaming({ id: c.id, title: c.title })} />
-                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} aria-label={`Delete ${c.title}`} onClick={() => { if (confirm('Delete this chat?')) void removeChat(c.id); }} />
+                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} aria-label={`Delete ${c.title}`} onClick={async () => { if (await useApp.getState().askConfirm({ title: 'Delete this chat?', message: 'This conversation will be removed. This cannot be undone.', confirmLabel: 'Delete', danger: true })) void removeChat(c.id); }} />
                   </>
                 )}
               </li>

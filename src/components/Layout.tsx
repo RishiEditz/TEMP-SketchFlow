@@ -9,6 +9,7 @@ import { navigate } from '../lib/router';
 import { cx } from '../lib/utils';
 import { BRAND } from '../config/branding';
 import { Button } from './ui';
+import { ConfirmHost } from './ConfirmHost';
 import { useAi } from '../ai/engine';
 import { STACKS } from '../engine/stacks';
 
@@ -203,6 +204,8 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
           </div>
         </div>
       )}
+
+      <ConfirmHost />
 
       {/* Toasts */}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-3 md:bottom-4 md:items-end md:pr-4">

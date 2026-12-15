@@ -18,6 +18,7 @@ import { ButtonEditor, PageEditor } from './SiteEditor';
 import { Button, Input, Modal } from '../ui';
 import { cx } from '../../lib/utils';
 import { BRAND } from '../../config/branding';
+import { useApp } from '../../store/app';
 
 type Sel = { kind: 'page' | 'button'; id: string } | null;
 type Picker = { kind: 'page'; from?: string; at?: { x: number; y: number } } | { kind: 'button'; pageId: string } | { kind: 'section'; pageId: string } | null;
@@ -132,14 +133,14 @@ function Editor({ plan, onChange, className }: Props) {
     const at = rf.screenToFlowPosition({ x: pt.clientX, y: pt.clientY });
     setPicker({ kind: 'page', from: st.fromNode.id, at: { x: at.x - PAGE_W / 2, y: at.y } });
   };
-  const onDelete = ({ nodes: ns, edges: es }: { nodes: Node[]; edges: Edge[] }) => {
+  const onDelete = async ({ nodes: ns, edges: es }: { nodes: Node[]; edges: Edge[] }) => {
     let next = plan;
     for (const e of es) if (e.id.startsWith('e:') && e.id !== 'e:start') next = removeButton(next, e.id.slice(2));
     for (const n of ns) {
       if (n.type === 'action') next = removeButton(next, n.id.slice(2));
       if (n.type === 'page') {
         if (next.pages.length <= 1) continue;
-        if (!confirm(`Delete the “${next.pages.find((p) => p.id === n.id)?.name}” page?`)) continue;
+        if (!(await useApp.getState().askConfirm({ title: 'Delete this page?', message: `Delete the “${next.pages.find((p) => p.id === n.id)?.name}” page?`, confirmLabel: 'Delete', danger: true }))) continue;
         next = deletePage(next, n.id);
       }
     }
@@ -240,7 +241,7 @@ function Editor({ plan, onChange, className }: Props) {
                   {plan.pages[0]?.id !== selPage.id && <Button size="sm" variant="ghost" icon={<Home className="h-4 w-4" />} onClick={() => commit(setHomePage(plan, selPage.id))}>Make first page</Button>}
                 </div>
                 <PageEditor key={selPage.id} plan={plan} page={selPage} onChange={(p) => commit(p, true)} actions={
-                  <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} aria-label="Delete page" disabled={plan.pages.length <= 1} onClick={() => { if (confirm(`Delete the “${selPage.name}” page? Buttons that open it are removed too.`)) { commit(deletePage(plan, selPage.id)); setSel(null); } }} />
+                  <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} aria-label="Delete page" disabled={plan.pages.length <= 1} onClick={async () => { if (await useApp.getState().askConfirm({ title: 'Delete this page?', message: `Delete the “${selPage.name}” page? Buttons that open it are removed too.`, confirmLabel: 'Delete', danger: true })) { commit(deletePage(plan, selPage.id)); setSel(null); } }} />
                 } />
               </div>
             )}

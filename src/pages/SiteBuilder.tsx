@@ -17,6 +17,7 @@ import { SiteStart } from '../components/site/SiteStart';
 import { SiteEditor, StyleEditor } from '../components/site/SiteEditor';
 import { SiteMapEditor } from '../components/site/SiteMapEditor';
 import { SitePreview } from '../components/site/SitePreview';
+import { DirectionPicker } from '../components/site/DirectionPicker';
 import { isSiteFlow, siteToWorkflow } from '../engine/site/siteFlow';
 import { Button, Callout, Card, Modal, PageHeader, Select, Tabs } from '../components/ui';
 import { track } from '../evolve/stats';
@@ -38,6 +39,8 @@ export default function SiteBuilder() {
   const [styleOpen, setStyleOpen] = useState(false);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [issues, setIssues] = useState<string[]>([]);
+  // First build waits on a design-direction choice (structurally different layouts, live preview).
+  const [pickFor, setPickFor] = useState<{ plan: SitePlan; idea: string } | null>(null);
   // Projects that were built as a generic site although they describe an app ("number guessing
   // game") get a one-tap way to the real app. Dismissing it is remembered per project.
   const nudgeKey = `${BRAND.storageKey}:app-nudge:${current?.id ?? ''}`;
@@ -50,11 +53,25 @@ export default function SiteBuilder() {
     if (needsFlow && current?.site) updateProject({ workflow: siteToWorkflow(current.site) });
   }, [needsFlow, current?.site, updateProject]);
 
-  const finish = async (p: SitePlan, sourceIdea: string) => {
+  const commit = async (p: SitePlan, sourceIdea: string) => {
     await createSiteProject(p, sourceIdea, { open: false });
-    setTab('flow'); setLeft('flow'); setInterview(false);
+    setTab('flow'); setLeft('flow'); setInterview(false); setPickFor(null);
     navigate('/site', true);
   };
+  const finish = async (p: SitePlan, sourceIdea: string) => {
+    // A plan without a chosen direction stops at the picker — never silently default the look.
+    if (!p.style.direction) { setPickFor({ plan: p, idea: sourceIdea }); return; }
+    await commit(p, sourceIdea);
+  };
+  const picker = pickFor ? (
+    <Modal open onClose={() => setPickFor(null)} title="Choose a design direction" wide>
+      <DirectionPicker
+        plan={pickFor.plan}
+        onCancel={() => setPickFor(null)}
+        onPick={(picked) => void commit(picked, pickFor.idea)}
+      />
+    </Modal>
+  ) : null;
 
   if (!plan) {
     return (
@@ -67,6 +84,7 @@ export default function SiteBuilder() {
               <SiteInterview key={idea + String(forceNew)} initialIdea={idea} onFinish={(p, i) => void finish(p, i)} />
             </>
           : <SiteStart key={idea} initialIdea={idea} onCreate={(p, i) => void finish(p, i)} onInterview={() => setInterview(true)} />}
+        {picker}
       </div>
     );
   }
@@ -119,6 +137,7 @@ export default function SiteBuilder() {
           <ul className="list-disc pl-5">{issues.map((m) => <li key={m}>{m}</li>)}</ul>
         </Callout>
       )}
+      {picker}
       {!stale && current!.generatedAt && (
         <div className="mb-3 flex flex-wrap gap-2">
           <Button size="sm" icon={<PlayCircle className="h-4 w-4" />} onClick={() => navigate('/preview')}>Test the generated project</Button>

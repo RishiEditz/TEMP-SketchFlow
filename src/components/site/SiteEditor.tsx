@@ -8,6 +8,8 @@ import { addSection, deletePage } from '../../engine/site/graph';
 import { ctxFor, defaultSections } from '../../engine/site/suggest';
 import { Button, Input, Select, Textarea, Toggle } from '../ui';
 import { cx } from '../../lib/utils';
+import { useApp } from '../../store/app';
+import { DIRECTIONS, applyDirection, directionOf } from '../../engine/site/directions';
 
 const ITEM_LABELS: Partial<Record<SectionType, [string, string, string]>> = {
   cards: ['Title', 'Description', 'Tag or price'],
@@ -146,6 +148,23 @@ export function StyleEditor({ plan, onChange }: { plan: SitePlan; onChange: (p: 
         <div><p className={label}>Corners</p>{seg(st.corners, [['rounded', 'Rounded'], ['sharp', 'Sharp']], (v) => set({ corners: v }), 'Corners')}</div>
       </div>
       <div>
+        <p className={label}>Design direction</p>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {DIRECTIONS.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              aria-pressed={directionOf(st) === d.id}
+              title={d.blurb}
+              onClick={() => onChange({ ...plan, style: applyDirection(st, d.id) })}
+              className={cx('rounded-lg border px-2.5 py-1 text-[12px] font-medium', directionOf(st) === d.id ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900' : 'border-neutral-200 text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-300')}
+            >
+              {d.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
         <p className={label}>Accent colour</p>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {ACCENTS.map((a) => <button key={a.value} type="button" title={a.name} aria-label={a.name} aria-pressed={st.accent === a.value} onClick={() => set({ accent: a.value })} className={cx('h-7 w-7 rounded-full border-2', st.accent === a.value ? 'border-neutral-900 dark:border-white' : 'border-transparent')} style={{ background: a.value }} />)}
@@ -219,8 +238,8 @@ export function SiteEditor({ plan, onChange, pageIdx, setPageIdx, idea }: { plan
   };
   // Rebuilds this page's content from the description again (sections, cards, fields and the
   // buttons that were generated with it). Hand-made buttons pointing at other pages are kept.
-  const regeneratePage = () => {
-    if (!confirm(`Regenerate the content of “${page.name}” from your description? Changes to this page's text, cards, fields and generated buttons are replaced.`)) return;
+  const regeneratePage = async () => {
+    if (!(await useApp.getState().askConfirm({ title: 'Regenerate this page?', message: `The content of “${page.name}” will be rebuilt from your description. Changes to this page's text, cards, fields and generated buttons are replaced.`, confirmLabel: 'Regenerate', danger: true }))) return;
     const sections = defaultSections(page.name, ctxFor(plan.idea ?? idea, plan.name));
     const nameOf = (id: string) => plan.pages.find((p) => p.id === id)?.name ?? '';
     const fromSections = new Set(plan.pages.flatMap((p) => p.sections.flatMap((s) => s.buttons.map((b) => b.label + '|' + nameOf(b.action.type === 'page' ? b.action.pageId : '')))));
@@ -233,8 +252,9 @@ export function SiteEditor({ plan, onChange, pageIdx, setPageIdx, idea }: { plan
     if (first && kept.length) first.buttons = [...first.buttons, ...kept];
     setPages(plan.pages.map((p) => (p.id === page.id ? { ...p, sections: withButtons } : p)));
   };
-  const removePage = () => {
-    if (plan.pages.length <= 1 || !confirm(`Delete the “${page.name}” page? Buttons that open it are removed too.`)) return;
+  const removePage = async () => {
+    if (plan.pages.length <= 1) return;
+    if (!(await useApp.getState().askConfirm({ title: 'Delete this page?', message: `Delete the “${page.name}” page? Buttons that open it are removed too.`, confirmLabel: 'Delete', danger: true }))) return;
     onChange(deletePage(plan, page.id));
     setPageIdx(Math.max(0, pageIdx - 1));
   };
