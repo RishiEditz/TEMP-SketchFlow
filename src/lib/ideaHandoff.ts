@@ -32,4 +32,5 @@ function go(path: string, text: string, extra = '') {
 }
 
 export const openSiteBuilder = (idea: string) => go('/site', idea, 'new=1');
+export const openAppBuilder = (idea: string) => go('/app', idea, 'new=1');
 export const openNewProject = (idea: string) => go('/new', idea);

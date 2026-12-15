@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Code2, Download, MonitorPlay, Plus, Sparkles, Trash2, Workflow } from 'lucide-react';
 import { useApp } from '../store/app';
 import { navigate, useRoute } from '../lib/router';
+import { ideaFromQuery } from '../lib/ideaHandoff';
 import { generateForCurrent } from '../lib/actions';
 import { createAppProject } from '../lib/appProject';
 import { validateWorkflow } from '../engine/validate';
@@ -28,7 +29,9 @@ export default function AppBuilder() {
   const plan = forceNew ? undefined : current?.appPlan;
 
   /* ---------------- start mode ---------------- */
-  const [text, setText] = useState('');
+  // A description handed over from New Project's classification card lands here ready to plan.
+  const idea = ideaFromQuery(route.query);
+  const [text, setText] = useState(idea);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [startErr, setStartErr] = useState<string | null>(null);

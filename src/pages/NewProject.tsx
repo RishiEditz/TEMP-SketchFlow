@@ -12,6 +12,9 @@ import { PlanEditor } from '../components/PlanEditor';
 import { openSiteBuilder } from '../lib/ideaHandoff';
 import { appForIdea } from '../engine/blueprints';
 import { emptyWorkflow } from '../engine/ir';
+import { classifyProject, representationLabel, type EngineId } from '../engine/classify';
+import { engineDef } from '../engine/engines';
+import { openAppBuilder } from '../lib/ideaHandoff';
 import { autoLayout } from '../engine/layout';
 
 export default function NewProject() {
@@ -19,6 +22,11 @@ export default function NewProject() {
   const [mode, setMode] = useState<'describe' | 'flow'>(route.query.get('mode') === 'flow' ? 'flow' : 'describe');
   const [desc, setDesc] = useState('');
   const [planFor, setPlanFor] = useState<string | null>(null);
+  // Universal classification (§4): category → engine → editable representation. The engine can
+  // be overridden by hand, so classification informs the choice instead of forcing it.
+  const cls = planFor ? classifyProject(planFor) : null;
+  const [engineOverride, setEngineOverride] = useState<EngineId | null>(null);
+  const shownEngine: EngineId = engineOverride ?? cls?.engine ?? 'flow';
   const [name, setName] = useState('');
   const [stack, setStack] = useState<StackId>('python');
   const createProject = useApp((s) => s.createProject);
@@ -81,6 +89,43 @@ export default function NewProject() {
               <Button variant="ghost" onClick={() => navigate('/assistant')}>Prefer a conversation? Use the AI Assistant</Button>
             </div>
           </Card>
+          {cls && (
+            <Card className="p-4">
+              <CardHeader
+                title={`Recognised as: ${cls.label}`}
+                subtitle={`Editable as ${representationLabel(shownEngine === cls.engine ? cls.representation : engineDef(shownEngine).representations[0])} · opens in ${engineDef(shownEngine).label}`}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls.confidence === 'high' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'}`}>
+                  {cls.confidence} confidence
+                </span>
+                {cls.reasons.map((r) => <span key={r} className="rounded-full border border-neutral-200 px-2 py-0.5 text-[11px] text-neutral-500 dark:border-neutral-700">“{r}”</span>)}
+                {cls.unfamiliar && <span className="text-[11px] text-neutral-500">No known category matched — it becomes an editable flowchart (never rejected).</span>}
+              </div>
+              <label className="mt-3 block max-w-xs">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Build with</span>
+                <Select value={shownEngine} onChange={(e) => setEngineOverride(e.target.value as EngineId)}>
+                  {(['site', 'app', 'ml', 'flow', 'blueprint'] as EngineId[]).map((id) => (
+                    <option key={id} value={id}>{engineDef(id).label}{id === cls.engine ? ' (suggested)' : ''}</option>
+                  ))}
+                </Select>
+              </label>
+              {cls.alternatives.length > 0 && (
+                <p className="mt-2 text-[12px] text-neutral-500">Also plausible: {cls.alternatives.map((a) => a.label).join(' · ')}</p>
+              )}
+              {cls.questions.length > 0 && (
+                <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] text-neutral-600 dark:text-neutral-300">
+                  {cls.questions.map((q) => <li key={q}>{q}</li>)}
+                </ul>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {shownEngine === 'site' && <Button variant="primary" icon={<LayoutTemplate className="h-4 w-4" />} onClick={() => openSiteBuilder(planFor!)}>Open the Website builder</Button>}
+                {shownEngine === 'app' && <Button variant="primary" icon={<PanelsTopLeft className="h-4 w-4" />} onClick={() => openAppBuilder(planFor!)}>Open the Application builder</Button>}
+                {shownEngine === 'ml' && <Button variant="primary" icon={<Brain className="h-4 w-4" />} onClick={() => navigate('/ml')}>Open the ML builder</Button>}
+                {(shownEngine === 'flow' || shownEngine === 'blueprint') && <Button variant="primary" icon={<Workflow className="h-4 w-4" />} onClick={() => setMode('flow')}>Start from the flowchart</Button>}
+              </div>
+            </Card>
+          )}
           {planFor && siteDraft && (
             <Card>
               <CardHeader title="Website draft" subtitle="Built from your description — updates as you type." />

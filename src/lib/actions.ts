@@ -1,12 +1,10 @@
 // Cross-page project actions (code generation, project creation from analysis, exports).
 import JSZip from 'jszip';
-import { generateApp } from '../engine/blueprints';
-import { generateMLProject } from '../engine/ml/gen';
-import { generateSite, SitePlanInvalidError } from '../engine/site/generate';
-import { generateAppProject } from '../engine/app/generate';
+import { SitePlanInvalidError } from '../engine/site/generate';
 import { useApp } from '../store/app';
-import { generateProject, WorkflowInvalidError } from '../engine/codegen';
+import { WorkflowInvalidError } from '../engine/codegen';
 import type { GenerateResult } from '../engine/codegen';
+import { engineRoute, generateFiles } from '../engine/engines';
 import type { Project } from './types';
 import { workflowToSvg } from '../engine/svgExport';
 import { track } from '../evolve/stats';
@@ -17,11 +15,7 @@ import { BRAND } from '../config/branding';
 /** The workspace that matches a project's type: a site project opens the Website builder, an ML
  * project opens the ML builder, everything else opens the Code editor. */
 export function workspaceFor(p: Pick<Project, 'site' | 'ml' | 'appPlan' | 'workflow'> | null | undefined): string {
-  if (!p) return '/code';
-  if (p.site) return '/site';
-  if (p.ml) return '/ml';
-  if (p.appPlan) return '/app';
-  return '/code';
+  return engineRoute(p);
 }
 
 export type GenerateOutcome =
@@ -29,17 +23,7 @@ export type GenerateOutcome =
   | { ok: false; kind: 'invalid'; messages: string[] }
   | { ok: false; kind: 'error'; message: string };
 
-/** Picks the engine for a project: custom application → built-in app → ML → website → flowchart. */
-function generateCurrentFiles(current: Project): GenerateResult {
-  if (current.appPlan) {
-    const r = generateAppProject({ plan: current.appPlan, workflow: current.workflow, name: current.name });
-    return { files: r.files, warnings: r.warnings, workflowIncluded: true };
-  }
-  if (current.app) return { ...generateApp(current.app, current.stack, current.name), workflowIncluded: false };
-  if (current.ml) return { ...generateMLProject({ ...current.ml, title: current.name }), workflowIncluded: false };
-  if (current.site) return { ...generateSite(current.site, current.stack), workflowIncluded: false };
-  return generateProject({ title: current.name, summary: current.description, requirements: { ...current.requirements, stack: current.stack, title: current.name }, workflow: current.workflow });
-}
+
 
 /** Generates code for the current project and stores the files. Hand-edited files are replaced,
  * so callers must confirm with the user first when project.filesEdited is true. */
@@ -50,7 +34,7 @@ export function generateForCurrent(): GenerateOutcome {
   if (Object.keys(current.files).length > 0 || current.workflow.nodes.length > 0) void useApp.getState().backupCurrent('before generate');
   const t0 = performance.now();
   try {
-    const result = generateCurrentFiles(current);
+    const result = generateFiles(current);
     updateProject({ files: result.files, generatedAt: Date.now(), filesEdited: false });
     track('feature', `codegen.${current.stack}`);
     track('perf', 'codegen', performance.now() - t0);

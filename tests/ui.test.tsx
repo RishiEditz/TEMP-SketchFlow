@@ -542,3 +542,43 @@ describe('website creation: description → design direction → project', () =>
     expect(window.location.hash).toBe('#/site');
   });
 });
+
+describe('universal classification on New Project', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/new';
+    await useApp.getState().init();
+    useApp.setState({ current: null, ready: true });
+  });
+  afterEach(() => cleanup());
+
+  it('classifies the description, shows engine + representation, and honours an override', async () => {
+    const NewProject = (await import('../src/pages/NewProject')).default;
+    render(<NewProject />);
+
+    fireEvent.change(screen.getByLabelText(/What should the software do/), { target: { value: 'A website for my pottery studio with a gallery and contact form' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Analyse & plan' })); });
+
+    await screen.findByText(/Recognised as: Website/);
+    expect(screen.getByText(/Editable as Site map · opens in Website builder/)).toBeTruthy();
+    expect(screen.getByText(/high confidence|medium confidence/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Open the Website builder/ })).toBeTruthy();
+
+    // The engine can be overridden — classification informs, never forces.
+    const select = screen.getByLabelText('Build with');
+    await act(async () => { fireEvent.change(select, { target: { value: 'flow' } }); });
+    expect(screen.getByRole('button', { name: /Start from the flowchart/ })).toBeTruthy();
+    expect(screen.getByText(/Editable as Flowchart · opens in Flowchart & code/)).toBeTruthy();
+  });
+
+  it('an unfamiliar idea is never rejected — it falls through with questions', async () => {
+    const NewProject = (await import('../src/pages/NewProject')).default;
+    render(<NewProject />);
+    fireEvent.change(screen.getByLabelText(/What should the software do/), { target: { value: 'quantum knitting pattern generator for left-handed weavers' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Analyse & plan' })); });
+    await screen.findByText(/Recognised as: New kind of project/);
+    expect(screen.getByText(/No known category matched/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Start from the flowchart/ })).toBeTruthy();
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0); // contextual questions listed
+  });
+});
