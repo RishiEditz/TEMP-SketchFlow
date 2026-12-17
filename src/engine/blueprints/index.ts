@@ -539,8 +539,14 @@ export function coerceAppChoice(raw: unknown): AppChoice | undefined {
 }
 
 /** The built-in app for an idea — but never for step-by-step logic, which becomes the user's own flowchart. */
+// A study assistant that merely *mentions* quizzes is not the built-in Quiz game:
+// study intent outranks an incidental quiz match so the idea reaches the
+// understanding pipeline (§9) instead of a topic-picking game.
+const STUDY_INTENT = /\b(study\s+(?:assistant|partner|tool)|lecture\s+notes?|revision\s+notes?|notes\s+into\s+quizzes)\b/i;
+
 export function appForIdea(text: string): BlueprintMatch | null {
   const m = matchBlueprint(text);
   if (!m) return null;
+  if (m.blueprint.id === 'quiz' && STUDY_INTENT.test(text)) return null;
   return planFlow(text).kind === 'steps' ? null : m;
 }

@@ -73,8 +73,8 @@ export const CATEGORIES: CategoryDef[] = [
     label: 'AI / machine learning',
     signals: [
       /\b(machine\s?learning|deep\s?learning|neural|train\w*\s?model|model)\b/i,
-      /\b(classif\w*|recogni[sz]\w*|predict\w*|sentiment|chatbot|regression|cluster\w*)\b/i,
-      /\b(digit|image\s?recogni|object\s?detect\w*|computer\s?vision|dataset|training\s?data)\b/i,
+      /\b(classif\w*|recogni[sz]\w*|predict\w*|detect\w*|sentiment|chatbot|regression|cluster\w*)\b/i,
+      /\b(digit|image\s?recogni|object\s?detect\w*|computer[\s-]vision|dataset|training\s?data)\b/i,
     ],
     engine: 'ml',
     representation: 'pipeline',
@@ -110,7 +110,7 @@ export const CATEGORIES: CategoryDef[] = [
     signals: [
       /\b(quiz|flash-?cards?|revision|mock\s?test)\b/i,
       /\b(course|syllabus|lesson|teaching|classroom)\b/i,
-      /\b(study\s?(aid|tool|helper)|learn(ing)?\s?(app|tool)|exam\s?prep)\b/i,
+      /\b(study\s?(aid|tool|helper|assistant|partner)|learn(ing)?\s?(app|tool)|exam\s?prep)\b/i,
     ],
     engine: 'flow',
     representation: 'flowchart',
@@ -156,7 +156,7 @@ export const CATEGORIES: CategoryDef[] = [
     id: 'utility',
     label: 'Utility / tool',
     signals: [
-      /\b(converter|calculator|timer|stopwatch|counter|randomi[sz]er)\b/i,
+      /\b(converter|convert\w*|calculator|timer|stopwatch|counter|randomi[sz]er)\b/i,
       /\b(password\s?gen\w*|unit\s?convert\w*|todo\s?list|checklist|picker)\b/i,
       /\b(simple\s?(tool|app)|quick\s?(tool|app))\b/i,
     ],
@@ -224,6 +224,16 @@ export function classifyProject(text: string): ProjectClassification {
     }
     return { c, score: reasons.length, reasons };
   }).filter((x) => x.score > 0);
+
+  // Explicit automation intent ("automatically …") beats incidental content words:
+  // "automatically post my blog…" is a script, not a website build.
+  if (/\bautomat\w*\b/.test(lower)) {
+    const auto = scored.find((x) => x.c.id === 'automation');
+    if (auto) {
+      auto.score += 1;
+      auto.reasons.push('automatically');
+    }
+  }
 
   // The requirements analyser's domain knowledge (library, clinic…) corroborates "application".
   const analysis = t.length >= 8 ? analyse(t) : undefined;
