@@ -1,6 +1,6 @@
 # What has been tested
 
-This file separates what was actually verified from what was not. Last updated with build 0.1.0.
+This file separates what was actually verified from what was not. It is the log of real-browser rounds; the current automated status (393 tests, five labels, known gaps) lives in `docs/FINAL-REPORT.md` and §E of `docs/ARCHITECTURE-ASSESSMENT.md`. Last manual round: build 0.1.0.
 
 ## Round 7 (app ideas open real apps, not site templates) — headless Chromium via Playwright, 390 px phone viewport, production build
 

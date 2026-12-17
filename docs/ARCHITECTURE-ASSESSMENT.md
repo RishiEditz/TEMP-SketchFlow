@@ -104,7 +104,7 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 | 6 | Universal classification + engine contract (§4/§8): category registry, unfamiliar fallback, engines.ts dispatch | **DONE** (`99baf93`) |
 | 7 | Three equal creation inputs (§12) + AppBuilder verification, non-CRUD apps, dashboard runner fix | **DONE** (`231b7aa`) |
 | 8 | Shared UX completion (zero native confirms, incl. generated code) + image→code & text→code journey tests | **DONE** (`3074c6a`) |
-| 9 | Scenario A–E + unfamiliar/invalid/unsupported verification runs + §20 final report | in progress |
+| 9 | Scenario A–E + unfamiliar/invalid/unsupported verification runs + §20 final report (all nine items: flow↔site sync `a7a13be`, recognition `9d09c0e`, journey regeneration `557d326`, universal probe `3ca9fe2`, study pipeline `84d9292`, diagram search `b3029c4`, UI/a11y journeys `e4184b1`, release sweep `ca78c9e`, final report `e036ba9`) | **DONE** |
 
 
 ## E. Capability status (five labels) — kept current
