@@ -110,30 +110,32 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 ## E. Capability status (five labels) — kept current
 
 ### Implemented and tested (automated evidence in this repo)
-- Unified Workflow IR shared by all three inputs; visual editor (React Flow, undo/redo, export, function-body inspector); NL steps parser + understanding pipeline (text → flowchart + contextual questions, 12 tests); Sketch2Code image → corrected editable flowchart → code (ui tests, incl. generate).
-- Codegen to 8 stacks with validation gating, blocking on undefined functions (§10), function bodies emitted for JS/TS/Python (Python executed under `python3` in tests), state-machine fallback, workflow JSON/SVG in every export.
-- Website engine: description/interview/starter → plan → four structurally different design directions (live real-site previews, chosen before first build) → hash-routed site with working nav/forms/validation/lists/responsive CSS → generate/preview/ZIP (site + directions + functional-execution tests).
+- Unified Workflow IR shared by all three inputs; visual editor (React Flow, undo/redo, export, function-body inspector, **diagram search with Enter/Shift+Enter navigation and honest no-match reporting** — `b3029c4`); NL steps parser + understanding pipeline (text → flowchart + contextual questions, 12 tests); Sketch2Code image → corrected editable flowchart → code (ui tests, incl. generate), with **structural recovery for decisions, Yes/No labels, loops, connectors and multiple operations plus honesty rules** (17 tests — `9d09c0e`).
+- Codegen to 8 stacks with validation gating, blocking on undefined functions (§10), function bodies emitted for JS/TS/Python (Python executed under `python3` in tests), state-machine fallback, workflow JSON/SVG in every export; **broken flows fail with the engine's own issues and write no placeholder code** (invalid-generate UI test — `e4184b1`).
+- Website engine: description/interview/starter → plan → four structurally different design directions (live real-site previews, chosen before first build) → hash-routed site with working nav/forms/validation/lists/responsive CSS → generate/preview/ZIP (site + directions + functional-execution tests). **The guided-interview and starter journeys are click-tested end to end, the direction picker always precedes the first build, and changing the Look & name direction after generation regenerates the real stylesheet** (`e4184b1`).
+- **Website flowchart ↔ plan two-way sync**: visitor-flow edits (delete/rename/rewire/markers) are absorbed into the plan, unmapped edits stay in the flow, regeneration only when the flow is unmodified (`a7a13be`, 11 tests).
 - Application engine: description → plan (purpose/users/screens/entities/ops/deps/questions) → runtime with CRUD, validation, search, pagination, persistence, flowchart runner and dashboard function cards; operation-driven (non-CRUD) apps run their flowchart; AppBuilder UI tests for create/edit/regenerate/navigate/ZIP; README source-vs-APK/EXE honesty.
-- Universal classification (11 categories + unfamiliar fallback, never rejects) and engine contract (single dispatch for workspace + codegen); New Project classification card with engine override.
-- Three equal creation inputs on New Project (Describe / Draw / Scan) + dashboard action cards; shared ConfirmHost — zero native `confirm()` left in `src` (generated code uses two-step inline delete).
-- Storage/backup/import-export, PWA/offline, branding (§13), CI artifacts (APK/EXE on the fork), honesty infrastructure.
+- Universal classification (11 categories + unfamiliar fallback, never rejects) and engine contract (single dispatch for workspace + codegen); New Project classification card with engine override; **the 8-scenario understanding probe (calculator, converter, study assistant, computer vision, automation, game, business app, unfamiliar idea) asserts engine choice, architecture, confidence and honest unfamiliar status — never site-forced** (`3ca9fe2`, 11 tests).
+- Three equal creation inputs on New Project (Describe / Draw / Scan) + dashboard action cards; shared ConfirmHost — zero native `confirm()` left in `src` (generated code uses two-step inline delete); **Escape and Cancel resolve the shared dialog as false, Confirm as true** (`e4184b1`).
+- **Three creation journeys prove post-creation edits persist into regeneration**: relabel → regenerated output changes, editor surgery → invalid regeneration retains prior files, sketch label correction reaches code (`557d326`, 3 tests).
+- **Study partner pipeline offline**: sentence extraction → grounded summaries (verbatim source spans) → quiz generation (every distractor from the document) → flashcards → progress, wired into the generated `study.js` with real upload/extraction (7 tests — `84d9292`).
+- **Assistant chat → project creation** (steps message → Make a flowchart → project with workflow in the editor) (`e4184b1`).
+- **Release sweep**: all 15 registered routes render real content with a project open, unknown routes 404 with a working escape, and zero console errors/warnings across the sweep (`ca78c9e`).
+- Storage/backup/import-export, PWA/offline, branding (§13), CI artifacts (APK/EXE on the fork), honesty infrastructure; **axe-core passes on Dashboard + Flowchart + ML builder + New Project + site start + assistant** (color-contrast off in jsdom).
 
 ### Implemented but untested (works by inspection; no dedicated automated test yet)
-- SiteBuilder interview/starter creation paths beyond the direction-picker journey (covered indirectly by site tests, not as full UI journeys).
-- ML builder UI flows (engine itself has 9/9 generated-project tests; the page has smoke coverage only).
-- Assistant chat flows have tests, but no end-to-end “assistant creates a project” journey test.
-- Direction changes made from the Look & name modal after initial build (engine tested; UI row not click-tested).
-- axe-core accessibility passes cover Dashboard + Flowchart Editor only.
+- ML builder train/predict page flows (the engine itself has generated-project tests; the page has route/axe smoke coverage only).
+- Site editor per-page content editing (page rewrite/regenerate path) beyond the direction-change row.
+- Chat history/session UI (open/rename/delete a saved chat).
 
 ### Partial
-- §9 study-partner: grounded questions exist, but documents → extraction → grounded QA → quizzes is not one guided journey.
-- Image recognition structure recovery (loops/branches from sketches) is basic; confidence is per-shape.
-- Website flowchart ↔ plan: SiteMapEditor edits both views of one model, but hand-edits to the visitor-flow workflow itself do not re-drive site generation (the plan does).
-- Diagram search (§2B) not implemented.
+- Visitor-flow absorption runs on explicit save/undo/redo (not on every keystroke), and regeneration of a manually-edited flow is deferred with a notice instead of overwriting it — by design, tested as such (`siteSync.test.ts`).
+- OCR engines (Tesseract/OpenCV) are not present in this environment, so sketch tests cover the structural recovery pipeline; on a real browser the same code runs behind the consent gate.
+- Understanding confidence is honest but heuristic: `low` unfamiliar ideas are offered questions and an explicit label, never silently forced into an architecture.
 
 ### Planned
-- §20 final report with the five labels after scenario A–E verification runs (stage 9).
 - Website design-direction refinement beyond the four shipped directions; site-type-specific question depth in the interview.
+- Registry entries marked `planned` in the engine list.
 
 ### Unsupported (honestly blocked or out of scope — never faked)
 - Compiling real APK/EXE/iOS binaries inside this environment (no Android SDK/Xcode/Windows toolchain for Pages-only deployment) — README/UI name the required free SDKs; CI on the fork builds APK/EXE artifacts.
