@@ -17,6 +17,7 @@ import { MODEL_RUNTIME_SOURCE, ML_MODELS } from './runtime';
 import type { MLTask } from './runtime';
 import { float32ToBase64 } from './inference';
 import { NLP_RUNTIME_SOURCE } from './nlpSource';
+import { STUDY_RUNTIME_SOURCE } from '../studySource';
 
 export interface MLChoice {
   task: MLTask;
@@ -533,33 +534,170 @@ document.getElementById('status').textContent = FAQ.length + ' FAQ entries, offl
 function qaUI(): TaskUI {
   return {
     body: `      <section class="card">
-        <h2>Ask about your documents</h2>
-        <textarea id="docs" rows="8" aria-label="Documents">SketchFlow turns flowcharts into working software. Projects are stored in the browser, so clearing site data removes them. Export a backup before clearing your browser data.</textarea>
-        <label for="q" style="margin-top:10px">Question</label>
-        <div class="row"><input id="q" placeholder="Where are projects stored?" style="flex:1;min-width:160px" /><button id="ask">Ask</button></div>
+        <h2>Study partner</h2>
+        <p class="muted">Paste or upload notes — everything below runs in this browser. Answers, summaries, quiz questions and cards come from your text; nothing is invented or uploaded.</p>
+        <textarea id="docs" rows="7" aria-label="Documents">SketchFlow turns flowcharts into working software. Projects are stored in the browser, so clearing site data removes them. Export a backup before clearing your browser data.</textarea>
+        <div class="row" style="margin-top:8px">
+          <input type="file" id="file" accept=".txt,.md,text/plain,text/markdown" aria-label="Upload a text file" style="width:auto" />
+          <span class="muted">.txt or .md — read locally, max 200,000 characters</span>
+        </div>
+        <div class="row" style="margin-top:10px" role="tablist" aria-label="Study modes">
+          <button type="button" data-tab="ask">Ask</button>
+          <button type="button" data-tab="summary" class="secondary">Summary</button>
+          <button type="button" data-tab="quiz" class="secondary">Quiz</button>
+          <button type="button" data-tab="cards" class="secondary">Cards</button>
+          <button type="button" data-tab="progress" class="secondary">Progress</button>
+        </div>
+        <style>#quiz-out button.ok { box-shadow: inset 0 0 0 2px var(--ok); } #quiz-out button.bad { box-shadow: inset 0 0 0 2px var(--bad); }</style>
       </section>
-      <section class="card">
-        <h2>Answer</h2>
-        <div id="output" class="stack"><p class="muted">Answers are sentences taken from your documents, never invented.</p></div>
+      <section class="card" id="panel-ask">
+        <h2>Ask your documents</h2>
+        <div class="row"><input id="q" placeholder="Where are projects stored?" style="flex:1;min-width:160px" aria-label="Question" /><button id="ask" type="button">Ask</button></div>
+        <div id="output" class="stack" style="margin-top:10px"><p class="muted">Answers are sentences taken from your documents, never invented.</p></div>
+      </section>
+      <section class="card" id="panel-summary" hidden>
+        <h2>Summary</h2>
+        <p class="muted">The most information-dense sentences of your text, quoted in their original order — never rewritten.</p>
+        <button id="summarise" type="button">Summarise</button>
+        <div id="summary-out" class="stack" style="margin-top:10px"></div>
+      </section>
+      <section class="card" id="panel-quiz" hidden>
+        <h2>Quiz from your documents</h2>
+        <p class="muted">Each question blanks a recurring word from your own sentences; the wrong options are other words from your text. Check every answer against the source line shown.</p>
+        <button id="genquiz" type="button">Generate quiz</button>
+        <div id="quiz-out" class="stack" style="margin-top:10px"></div>
+        <div id="quiz-score" class="muted" style="margin-top:8px"></div>
+      </section>
+      <section class="card" id="panel-cards" hidden>
+        <h2>Flashcards</h2>
+        <p class="muted">Definition sentences only (“X means Y”). If your text has none, this stays empty on purpose.</p>
+        <button id="gencards" type="button">Build cards</button>
+        <div id="cards-out" class="stack" style="margin-top:10px"></div>
+      </section>
+      <section class="card" id="panel-progress" hidden>
+        <h2>Quiz progress</h2>
+        <div id="progress-out" class="stack"></div>
+        <button id="clearprogress" type="button" class="secondary" style="margin-top:10px">Clear history</button>
       </section>`,
     app: `import { RetrievalIndex } from './src/nlp.js';
+import { summarise, makeQuiz, makeCards } from './src/study.js';
+import { CONFIG } from './src/config.js';
+
+const $ = (id) => document.getElementById(id);
+const docs = $('docs');
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// Local file upload — read in this browser only, never uploaded anywhere.
+$('file').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { docs.value = String(r.result || '').slice(0, 200000); };
+  r.readAsText(f);
+});
+
+const TABS = ['ask', 'summary', 'quiz', 'cards', 'progress'];
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('secondary', x !== b));
+  TABS.forEach((t) => { $('panel-' + t).hidden = t !== b.dataset.tab; });
+}));
 
 function buildIndex() {
-  const paragraphs = document.getElementById('docs').value.split(/\\n\\s*\\n/).flatMap((p) => p.split(/(?<=[.!?])\\s+/)).filter((s) => s.trim().length > 8);
+  const paragraphs = docs.value.split(/\\n\\s*\\n/).flatMap((p) => p.split(/(?<=[.!?])\\s+/)).filter((s) => s.trim().length > 8);
   return new RetrievalIndex(paragraphs.map((s, i) => ({ id: String(i), text: s })));
 }
 
-document.getElementById('ask').addEventListener('click', () => {
-  const q = document.getElementById('q').value.trim();
-  const out = document.getElementById('output');
+// Grounded ask: the answer is a sentence from the documents, plus related passages.
+$('ask').addEventListener('click', () => {
+  const q = $('q').value.trim();
+  const out = $('output');
   if (!q) return;
   const idx = buildIndex();
   const r = idx.answer(q);
   if (r.confidence === 'none') { out.innerHTML = '<p class="notice bad">No sentence in the documents matches that question.</p>'; return; }
-  out.innerHTML = \`<div class="answer">\${escapeHtml(r.answer)}</div>
-    <p class="muted">Confidence: \${r.confidence} (similarity \${r.score.toFixed(2)}). \${r.confidence === 'low' ? 'The match is weak — rephrase the question.' : ''}</p>\`;
+  const hits = idx.search(q, 3);
+  out.innerHTML = '<div class="answer">' + escapeHtml(r.answer) + '</div>' +
+    '<p class="muted">Confidence: ' + r.confidence + ' (similarity ' + r.score.toFixed(2) + ').' + (r.confidence === 'low' ? ' The match is weak — rephrase the question.' : '') + '</p>' +
+    (hits.length ? '<p class="muted">Related passages: ' + hits.map((h) => escapeHtml(h.doc.text.slice(0, 140))).join(' · ') + '</p>' : '');
 });
-function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+
+// Summary — quoted sentences, ranked, back in their original order.
+$('summarise').addEventListener('click', () => {
+  const sentences = summarise(docs.value, 3);
+  $('summary-out').innerHTML = sentences.length
+    ? '<ol>' + sentences.map((s) => '<li>' + escapeHtml(s) + '</li>').join('') + '</ol>'
+    : '<p class="muted">Not enough text to summarise yet — paste at least a few sentences.</p>';
+});
+
+// Quiz + progress history, kept in this browser only.
+const PKEY = CONFIG.storageKey + ':study-progress';
+function loadProgress() { try { return JSON.parse(localStorage.getItem(PKEY)) || []; } catch (e) { return []; } }
+function saveProgress(list) { try { localStorage.setItem(PKEY, JSON.stringify(list.slice(0, 30))); } catch (e) { /* storage unavailable */ } }
+let quiz = [];
+let answered = 0;
+let correct = 0;
+
+function renderProgress() {
+  const list = loadProgress();
+  $('progress-out').innerHTML = list.length
+    ? '<table><thead><tr><th>When</th><th>Score</th></tr></thead><tbody>' +
+      list.map((p) => '<tr><td>' + escapeHtml(new Date(p.at).toLocaleString()) + '</td><td>' + p.correct + ' / ' + p.total + '</td></tr>').join('') +
+      '</tbody></table>'
+    : '<p class="muted">No quizzes finished yet — your history stays in this browser.</p>';
+}
+renderProgress();
+
+$('genquiz').addEventListener('click', () => {
+  quiz = makeQuiz(docs.value, 5);
+  answered = 0;
+  correct = 0;
+  $('quiz-score').textContent = '';
+  if (!quiz.length) {
+    $('quiz-out').innerHTML = '<p class="muted">Not enough shared vocabulary in this text for an honest quiz — add at least two full sentences that repeat key words.</p>';
+    return;
+  }
+  $('quiz-out').innerHTML = quiz.map((q, qi) =>
+    '<div style="margin-bottom:14px"><p><strong>Q' + (qi + 1) + '.</strong> ' + escapeHtml(q.question) + '</p>' +
+    '<div class="row" data-q="' + qi + '">' +
+    q.options.map((o) => '<button type="button" data-o="' + escapeHtml(o) + '">' + escapeHtml(o) + '</button>').join('') +
+    '</div><p class="muted" data-src="' + qi + '" hidden>From your text: ' + escapeHtml(q.source) + '</p></div>'
+  ).join('');
+  $('quiz-out').querySelectorAll('[data-q]').forEach((row) => {
+    row.querySelectorAll('button').forEach((btn) => btn.addEventListener('click', () => {
+      if (row.dataset.done) return;
+      row.dataset.done = '1';
+      const qi = Number(row.dataset.q);
+      const okValue = quiz[qi].answer.toLowerCase();
+      if (btn.dataset.o.toLowerCase() === okValue) correct++;
+      answered++;
+      row.querySelectorAll('button').forEach((b2) => {
+        if (b2.dataset.o.toLowerCase() === okValue) b2.classList.add('ok');
+        else if (b2 === btn) b2.classList.add('bad');
+        b2.disabled = true;
+      });
+      const src = $('quiz-out').querySelector('[data-src="' + qi + '"]');
+      if (src) src.hidden = false;
+      if (answered === quiz.length) {
+        saveProgress([{ at: Date.now(), correct: correct, total: quiz.length }].concat(loadProgress()));
+        $('quiz-score').textContent = 'Finished: ' + correct + ' / ' + quiz.length + ' correct — saved to your local progress.';
+        renderProgress();
+      }
+    }));
+  });
+});
+
+// Definition cards — only sentences shaped like “X is/means Y”.
+$('gencards').addEventListener('click', () => {
+  const cards = makeCards(docs.value);
+  $('cards-out').innerHTML = cards.length
+    ? cards.map((c) => '<details style="margin-bottom:8px"><summary><strong>' + escapeHtml(c.front) + '</strong></summary>' + escapeHtml(c.back) + '</details>').join('')
+    : '<p class="muted">No definition-style sentences (“X is/means Y”) found — nothing was invented to fill the gap.</p>';
+});
+
+$('clearprogress').addEventListener('click', () => { saveProgress([]); renderProgress(); });
+
+$('status').textContent = 'Offline study partner: grounded answers, summaries, quizzes and cards from your own text.';
 `,
   };
 }
@@ -859,8 +997,9 @@ export const FAQ = [
       break;
     case 'question-answering':
       files['src/config.js'] = `export const CONFIG = { task: 'question-answering', storageKey: ${jsStr(slug)} };\n`;
+      files['src/study.js'] = STUDY_RUNTIME_SOURCE;
       ui = qaUI();
-      status = 'Sentence retrieval and answer spans work offline. Answers are sentences from your documents, never generated text.';
+      status = 'Grounded answers, extractive summaries, document-derived quizzes, definition cards and local progress — the full study pipeline runs offline from your own text.';
       break;
     case 'tabular-prediction':
       files['src/config.js'] = `export const CONFIG = {
