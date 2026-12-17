@@ -116,7 +116,7 @@ export async function imageToCanvas(file: Blob, maxSide = 1600): Promise<HTMLCan
   return c;
 }
 
-interface Shape { box: Box; kind: NodeKind; area: number; confidence: number }
+export interface Shape { box: Box; kind: NodeKind; area: number; confidence: number }
 
 function classifyPolygon(cv: any, cnt: any, box: Box): { kind: NodeKind; confidence: number } {
   const peri = cv.arcLength(cnt, true);
@@ -157,6 +157,43 @@ function classifyPolygon(cv: any, cnt: any, box: Box): { kind: NodeKind; confide
     if (n === 6 && fill > 0.6) return { kind: 'loop', confidence: 0.4 }; // hexagon (preparation)
   }
   return { kind: 'process', confidence: 0.35 };
+}
+
+/**
+ * Chooses the direction of one connecting stroke (pure, unit-testable).
+ * `touched` lists [shapeIndex, pixelMass] for every shape the stroke passes
+ * near. An arrowhead concentrates pixels at the TARGET, so the heavier shape
+ * is the target; when the two masses are comparable (a plain line, no visible
+ * arrowhead) the reading order (top→bottom, left→right) decides instead.
+ * Returns null when fewer than two shapes are involved — never invents an edge.
+ */
+export function resolveDirection(
+  touched: ReadonlyArray<readonly [number, number]>,
+  boxes: ReadonlyArray<Box>,
+): { a: number; b: number } | null {
+  const sorted = [...touched].sort((x, y) => y[1] - x[1]);
+  if (sorted.length < 2) return null;
+  const [first, second] = sorted;
+  let a = second[0];
+  let b = first[0];
+  if (first[1] < second[1] * 1.3) {
+    const sa = boxes[first[0]];
+    const sb = boxes[second[0]];
+    const firstEarlier = sa.y + sa.h / 2 < sb.y + sb.h / 2 - 10 || (Math.abs(sa.y - sb.y) <= 10 && sa.x < sb.x);
+    a = firstEarlier ? first[0] : second[0];
+    b = firstEarlier ? second[0] : first[0];
+  }
+  return a === b ? null : { a, b };
+}
+
+/** Shortest distance from a point to the segment a→b (for Yes/No label matching). */
+export function distToSegment(px: number, py: number, a: Box, b: Box): number {
+  const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+  const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 function inside(b: Box, x: number, y: number, pad = 0) {
@@ -234,19 +271,10 @@ function detectShapesAndLines(cv: any, canvas: HTMLCanvasElement): { shapes: Sha
           });
         }
       }
-      const touched = [...mass.entries()].sort((a, b) => b[1] - a[1]);
-      if (touched.length < 2) continue;
-      const [first, second] = touched;
-      // Arrowheads add pixels near the target. If masses are similar, fall back to reading order.
-      let a = second[0];
-      let b = first[0];
-      if (first[1] < second[1] * 1.3) {
-        const sa = shapes[first[0]].box, sb = shapes[second[0]].box;
-        const firstEarlier = sa.y + sa.h / 2 < sb.y + sb.h / 2 - 10 || (Math.abs(sa.y - sb.y) <= 10 && sa.x < sb.x);
-        a = firstEarlier ? first[0] : second[0];
-        b = firstEarlier ? second[0] : first[0];
+      const dir = resolveDirection([...mass.entries()], shapes.map((s) => s.box));
+      if (dir && !edges.some((e) => e.a === dir.a && e.b === dir.b)) {
+        edges.push({ ...dir, mid: { x: bx + bw / 2, y: by + bh / 2 } });
       }
-      if (a !== b && !edges.some((e) => e.a === a && e.b === b)) edges.push({ a, b, mid: { x: bx + bw / 2, y: by + bh / 2 } });
     }
     lines.delete(); labels.delete(); stats.delete(); cents.delete();
   } finally {
@@ -255,7 +283,7 @@ function detectShapesAndLines(cv: any, canvas: HTMLCanvasElement): { shapes: Sha
   return { shapes, edges };
 }
 
-interface Word { text: string; box: Box; conf: number }
+export interface Word { text: string; box: Box; conf: number }
 
 type OcrWorker = Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>;
 
@@ -305,7 +333,7 @@ async function ocrShape(worker: OcrWorker, canvas: HTMLCanvasElement, s: Shape):
   return { text: data.confidence > 35 ? text : '', conf: data.confidence ?? 0 };
 }
 
-function guessKindFromText(kind: NodeKind, label: string, isFirst: boolean, isLast: boolean): NodeKind {
+export function guessKindFromText(kind: NodeKind, label: string, isFirst: boolean, isLast: boolean): NodeKind {
   const t = label.toLowerCase();
   if (/^(start|begin)\b/.test(t)) return 'start';
   if (/^(end|stop|finish|exit)\b/.test(t)) return 'end';
@@ -314,6 +342,7 @@ function guessKindFromText(kind: NodeKind, label: string, isFirst: boolean, isLa
   if (/^(print|display|show|output)\b/.test(t) && kind === 'process') return 'output';
   if (/^(read|input|enter|get)\b/.test(t) && kind === 'process') return 'input';
   if (/\?$/.test(t) && kind === 'process') return 'decision';
+  if (/^(while|repeat|loop|for each|until)\b/.test(t) && (kind === 'process' || kind === 'condition')) return 'loop';
   return kind;
 }
 
@@ -363,6 +392,37 @@ export async function recognise(original: HTMLCanvasElement, opts: RecogniseOpti
   } finally {
     await worker.terminate();
   }
+  return assembleRecognition({
+    shapes, lines, words, shapeText, text,
+    width: canvas.width, height: canvas.height, mode, notes,
+  });
+}
+
+export interface AssemblyInput {
+  shapes: Shape[];
+  lines: Array<{ a: number; b: number; mid: { x: number; y: number } }>;
+  words: Word[];
+  /** Page-pass OCR text for shapes the page pass missed (key = shape index). */
+  shapeText: Map<number, { text: string; conf: number }>;
+  text: string;
+  width: number;
+  height: number;
+  mode: Recognition['mode'];
+  notes: string[];
+}
+
+/**
+ * Builds the final recognition from shape/line detections + OCR output.
+ * Pure and deterministic, so the structural-recovery rules are unit-testable
+ * without OpenCV or Tesseract: reading-order numbering, word-to-shape
+ * assignment, Yes/No labels matched along the actual connecting segment
+ * (not just its midpoint), kind heuristics from label text, confidence =
+ * min(shape, text), and honest notes when nothing or little was recognised.
+ * Lines referencing unknown shapes are dropped rather than guessed.
+ */
+export function assembleRecognition(input: AssemblyInput): Recognition {
+  const { shapes, lines, words, shapeText, text, width, height, mode } = input;
+  const notes = [...input.notes];
   // Order shapes in reading order (top→bottom, then left→right) for stable numbering.
   const order = shapes.map((s, i) => ({ s, i })).sort((p, q) => (Math.abs(p.s.box.y - q.s.box.y) < 20 ? p.s.box.x - q.s.box.x : p.s.box.y - q.s.box.y));
   const idOf = new Map<number, string>();
@@ -378,19 +438,34 @@ export async function recognise(original: HTMLCanvasElement, opts: RecogniseOpti
     const confidence = Math.min(s.confidence, textConf);
     return { id: idOf.get(i)!, kind: guessKindFromText(s.kind, label, n === 0, n === order.length - 1), label: label || '(no text found)', box: s.box, confidence };
   });
-  // Yes/No labels near the middle of a connecting line.
+  // Yes/No labels: match each free word to the nearest connecting SEGMENT
+  // (perpendicular distance), so labels sitting off the midpoint of long lines
+  // still attach — and a word far from every segment attaches to nothing.
   const free = words.filter((w) => !used.has(w) && /^(yes|no|y|n|true|false)$/i.test(w.text.replace(/[^a-z]/gi, '')));
-  const edges: DetectedEdge[] = lines.map((l, k) => {
-    let label: string | undefined;
-    let best = Infinity;
-    for (const w of free) {
-      const d = Math.hypot(w.box.x + w.box.w / 2 - l.mid.x, w.box.y + w.box.h / 2 - l.mid.y);
-      if (d < best && d < 120) { best = d; label = /^(y|yes|true)$/i.test(w.text.replace(/[^a-z]/gi, '')) ? 'yes' : 'no'; }
-    }
-    return { id: `e${k + 1}`, source: idOf.get(l.a)!, target: idOf.get(l.b)!, label };
-  });
+  const edges: DetectedEdge[] = lines
+    .filter((l) => idOf.has(l.a) && idOf.has(l.b) && l.a !== l.b)
+    .map((l, k) => {
+      let label: string | undefined;
+      let bestKey: [number, number] | undefined;
+      const aBox = shapes[l.a].box;
+      const bBox = shapes[l.b].box;
+      for (const w of free) {
+        const cx = w.box.x + w.box.w / 2, cy = w.box.y + w.box.h / 2;
+        const d = distToSegment(cx, cy, aBox, bBox);
+        if (d >= 90) continue;
+        // Two strokes can run between the same shapes (a loop detouring around);
+        // tie-break on proximity to the stroke's own midpoint so the label lands
+        // on the branch it was drawn next to.
+        const key: [number, number] = [d, Math.hypot(cx - l.mid.x, cy - l.mid.y)];
+        if (!bestKey || key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1])) {
+          bestKey = key;
+          label = /^(y|yes|true)$/i.test(w.text.replace(/[^a-z]/gi, '')) ? 'yes' : 'no';
+        }
+      }
+      return { id: `e${k + 1}`, source: idOf.get(l.a)!, target: idOf.get(l.b)!, label };
+    });
   const lowConf = nodes.filter((n) => n.confidence < 0.5).length;
   if (lowConf) notes.push(`${lowConf} shape${lowConf > 1 ? 's have' : ' has'} low confidence — please check them.`);
   if (!edges.length && nodes.length > 1) notes.push('No arrows were recognised. Add the connections in the table below.');
-  return { nodes, edges, width: canvas.width, height: canvas.height, mode, notes, rawText: text };
+  return { nodes, edges, width, height, mode, notes, rawText: text };
 }
