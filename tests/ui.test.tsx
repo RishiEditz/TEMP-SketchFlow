@@ -916,3 +916,59 @@ describe('site starter & guided-interview journeys', () => {
     expect(cur.files['index.html']).toBeTruthy();
   });
 });
+
+describe('release verification: every route renders cleanly with a project open', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    await useApp.getState().init();
+    await act(async () => {
+      await useApp.getState().createProject({
+        name: 'Route sweep',
+        description: 'release verification project',
+        stack: 'python',
+        requirements: { stack: 'python', features: [], title: 'Route sweep' },
+      });
+    });
+  });
+  afterEach(() => cleanup());
+
+  it('all registered routes render for real, the unknown route offers a way back, and nothing logs errors', async () => {
+    const paths = ['/', '/assistant', '/new', '/site', '/app', '/ml', '/projects', '/flow', '/sketch', '/code', '/preview', '/export', '/settings', '/feedback', '/about'];
+    const logged: unknown[][] = [];
+    const origError = console.error;
+    const origWarn = console.warn;
+    console.error = (...args: unknown[]) => { logged.push(args); };
+    console.warn = (...args: unknown[]) => { logged.push(['warn', ...args]); };
+    const { default: App } = await import('../src/App');
+    try {
+      for (const path of paths) {
+        window.location.hash = `#${path}`;
+        const view = render(<App />);
+        // Wait until the lazy page has replaced the loading screen (leaf text exactly 'Loading').
+        await waitFor(() => {
+          const stillLoading = Array.from(view.container.querySelectorAll('*')).filter(
+            (el) => el.children.length === 0 && el.textContent === 'Loading',
+          );
+          expect(stillLoading).toHaveLength(0);
+        });
+        const text = view.container.textContent ?? '';
+        expect(text).not.toMatch(/Page not found/); // registered route → real page
+        expect(text).not.toMatch(/Something went wrong/); // no error boundary fallback
+        expect(text.length).toBeGreaterThan(100); // actual content, not a blank shell
+        cleanup();
+      }
+
+      // Unknown route: honest 404 with a working escape hatch.
+      window.location.hash = '#/definitely-not-a-route';
+      render(<App />);
+      await screen.findByText('Page not found'); // honest 404 for an unknown route
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Go to dashboard' })); });
+      await waitFor(() => expect(window.location.hash).toBe('#/')); // and a working way back
+      cleanup();
+    } finally {
+      console.error = origError;
+      console.warn = origWarn;
+    }
+    expect(logged).toEqual([]); // zero console errors/warnings across the whole sweep
+  });
+});
