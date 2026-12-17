@@ -179,3 +179,46 @@ CDN is blocked), so anything visual was not re-checked by hand. What *was* run i
 
 Not verified in this round: any screenshot, real touch input on Android, a packaged Windows build,
 OCR accuracy on real photos, and the local WebLLM models.
+
+## Round 11 — critical repair: sketch structure pipeline on synthetic drawings
+
+The recognition stack was rebuilt (not threshold-tuned): preprocessing, enclosed-region shape
+detection, skeletonised arrow tracing with junction clustering, and honest assembly. The new
+`tests/sketchPipeline.test.ts` draws twelve sample categories into plain luminance rasters and runs
+the **real** pipeline (OCR words are mocked because the Tesseract CDN is unreachable in this
+environment — geometry, structure, direction and assembly are all real code).
+
+`npm run check` → exit 0 · **419 passed | 1 skipped (420)** · 28 files
+(`sketchPipeline` 26 · `ui` 42 · `recognize` 17 · rest unchanged; baseline at `2d889e4` was 392|1).
+
+| # | Sample (drawn) | What is asserted | Result |
+|---|---|---|---|
+| 1 | Linear Start → Process → End (ovals + rect + headed arrows) | 3 shapes, kinds `start/process/END` via labels, edges `n1→n2, n2→n3`, both confident (heads), no notes | pass |
+| 2 | Input → Process → Output (parallelograms) | kinds `input/process/output`, 2 confident edges in order | pass |
+| 3 | Decision with Yes/No (diamond + 2 rects) | diamond → `decision` (conf ≥ 0.8), 2 edges from n1 with labels `yes/no`, both heads found | pass |
+| 4 | Multiple branches (decision + 3 targets) | 4 shapes, 3 edges all sourced at n1, all confident, targets n2–n4 | pass |
+| 5 | Loop (forward arrow + right-angle detour with head back into the top box) | forward `n2→n3` **and** back-edge `n3→n1` present, loop edge not uncertain | pass |
+| 6 | Five-box chain | exactly 5 shapes / 4 edges in exact chain order, all confident | pass |
+| 7 | Hand-drawn (jittered outlines, mid-edge gaps) | 3 shapes recovered as `process/process/process`, 2 edges | pass |
+| 8 | 5° rotated “photo” (bilinear resample) | 3 shapes, 2 edges, note `Straightened the photo by …` | pass |
+| 9 | Uneven lighting (0.42→1.0 gradient + shadow blob + speckle) | 3 shapes, 2 edges still found | pass |
+| 10 | Handwritten-style labels (scribbles + mocked OCR incl. garbage `xqz`) | plausible words kept; `xqz` rejected → `(no text found)`, conf < 0.5, low-confidence note; `isPlausibleLabel` cases (42, SQL, `>= 18` pass; xqz fails) | pass |
+| 11 | Crossing arrows (two diagonals through one point) | 4 shapes, **exactly 2** edges with pairs `n1–n4` and `n2–n3` (no cross-pair), directions from heads | pass |
+| 12 | Layout + honesty | `recognitionToWorkflow(keepPositions)` preserves exact relative offsets (×1.6); no-head stroke → edge `uncertain` + arrowhead note; line passing near a 3rd box → **no** invented edge; duplicate strokes → 1 edge; empty drawing → `text-only`, 0 nodes | pass |
+
+Plus geometry unit tests: `classifyPolygon` on diamond/rect/parallelogram/hexagon/oval/circle and an
+unknown blob (confidence < 0.5, `unknown: true` — never confidently “process”), preprocessing units
+(flatten, adaptive-on-dark-side, skew round-trip), and label-heuristic units.
+
+Known limitations of this round (stated, not hidden):
+
+- **Real OCR accuracy is not verified here** — the Tesseract CDN is blocked in this environment, so
+  word boxes are mocked. On a real device OCR runs behind the consent gate as before.
+- **No real-browser or real-photo run here** — Playwright’s Chromium CDN is blocked (see Round 4),
+  so splash-video playback and the correction screen were verified through jsdom UI tests plus HTTP
+  checks against `vite preview` (index/mp4/script all 200, correct bytes, relative URLs), not by
+  watching pixels. Phone-camera photos were not captured in this environment; rotation/lighting
+  samples are synthetic approximations.
+- The pipeline targets hand-drawn and printed flowcharts in the twelve families; unfamiliar symbols
+  come back flagged `unknown` with low confidence for the user to correct — never silently guessed.
+- GitHub Pages serves this branch only after a merge to `main` (the Pages workflow runs on `main`).

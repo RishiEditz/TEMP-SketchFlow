@@ -1,16 +1,22 @@
-// Sketch2Code recognition — runs entirely in the browser. The image is never uploaded:
-// OpenCV.js (shape/line detection) and Tesseract.js (text recognition) are downloaded once from a
-// CDN and then process the picture locally. Results are approximate and always shown in an editable
-// correction view before anything is created.
+// Sketch2Code recognition — runs entirely in the browser. The image is never
+// uploaded. Structure detection (preprocessing, shapes, arrows) is pure
+// TypeScript built into the app: no engine download, works offline, and runs
+// in the unit tests. Text recognition uses Tesseract.js, downloaded once from
+// a CDN and then processing the picture locally. Results are approximate and
+// always shown in an editable correction view before anything is created.
 
-import type { NodeKind } from '../engine/ir';
+import type { NodeKind, Workflow } from '../engine/ir';
+import { autoLayout } from '../engine/layout';
+import { preprocess } from './pipeline';
+import { shapesFromInk } from './shapes';
+import type { Box, Shape } from './shapes';
+import { detectArrows } from './arrows';
+import { rgbaToGray } from './raster';
+import type { Binary } from './raster';
 
-// Official OpenCV 4.10 WebAssembly build, mirrored on jsDelivr (served with CORS headers).
-export const OPENCV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js';
-
-export interface Box { x: number; y: number; w: number; h: number }
+export type { Box, Shape };
 export interface DetectedNode { id: string; kind: NodeKind; label: string; box: Box; confidence: number }
-export interface DetectedEdge { id: string; source: string; target: string; label?: string }
+export interface DetectedEdge { id: string; source: string; target: string; label?: string; /** Direction had no arrowhead — the user must verify it. */ uncertain?: boolean }
 export interface Recognition { nodes: DetectedNode[]; edges: DetectedEdge[]; width: number; height: number; mode: 'shapes' | 'text-only'; notes: string[]; rawText: string }
 
 export type Progress = (stage: string, value: number | null) => void;
@@ -69,38 +75,6 @@ export function guessOrientation(canvas: HTMLCanvasElement): 0 | 90 | 180 | 270 
   return 0;
 }
 
-let cvPromise: Promise<any> | null = null;
-
-export function loadOpenCV(timeoutMs = 90_000): Promise<any> {
-  if (cvPromise) return cvPromise;
-  cvPromise = new Promise((resolve, reject) => {
-    const w = window as any;
-    const done = (cv: any) => {
-      clearTimeout(t);
-      // Emscripten modules can be "thenable"; resolving a Promise with one would recurse forever.
-      if (cv && typeof cv.then === 'function') { try { delete cv.then; } catch { /* ignore */ } }
-      resolve(cv);
-    };
-    const t = setTimeout(() => { cvPromise = null; reject(new Error('OpenCV.js took too long to load. Check your connection and try again.')); }, timeoutMs);
-    const ready = () => {
-      const cv = w.cv;
-      if (!cv) return;
-      if (cv.Mat) done(cv);
-      else if (typeof cv.then === 'function' && !('onRuntimeInitialized' in cv)) cv.then((m: any) => { w.cv = m; done(m); });
-      else cv.onRuntimeInitialized = () => done(w.cv);
-    };
-    if (w.cv) { ready(); return; }
-    const s = document.createElement('script');
-    s.src = OPENCV_URL;
-    s.async = true;
-    s.crossOrigin = 'anonymous';
-    s.onload = ready;
-    s.onerror = () => { clearTimeout(t); cvPromise = null; s.remove(); reject(new Error('Could not download OpenCV.js (offline or blocked).')); };
-    document.head.appendChild(s);
-  });
-  return cvPromise;
-}
-
 /** Downscales very large photos to keep memory use reasonable on 4–8 GB devices. */
 export async function imageToCanvas(file: Blob, maxSide = 1600): Promise<HTMLCanvasElement> {
   const bmp = await createImageBitmap(file);
@@ -116,49 +90,6 @@ export async function imageToCanvas(file: Blob, maxSide = 1600): Promise<HTMLCan
   return c;
 }
 
-export interface Shape { box: Box; kind: NodeKind; area: number; confidence: number }
-
-function classifyPolygon(cv: any, cnt: any, box: Box): { kind: NodeKind; confidence: number } {
-  const peri = cv.arcLength(cnt, true);
-  const approx = new cv.Mat();
-  cv.approxPolyDP(cnt, approx, 0.035 * peri, true);
-  const n = approx.rows;
-  const pts: Array<{ x: number; y: number }> = [];
-  for (let i = 0; i < n; i++) pts.push({ x: approx.data32S[i * 2], y: approx.data32S[i * 2 + 1] });
-  approx.delete();
-  const area = cv.contourArea(cnt);
-  const fill = area / (box.w * box.h);
-  const aspect = box.w / box.h;
-  // Curved outlines keep many vertices even with a fine tolerance; straight-edged shapes collapse to 4.
-  const fine = new cv.Mat();
-  cv.approxPolyDP(cnt, fine, 0.01 * peri, true);
-  const nFine = fine.rows;
-  fine.delete();
-  if (nFine >= 8) {
-    const circularity = (4 * Math.PI * area) / (peri * peri);
-    if (circularity > 0.8 && aspect > 0.8 && aspect < 1.25) return { kind: 'connector', confidence: 0.6 };
-    if (fill > 0.68 && fill < 0.86) return { kind: 'start', confidence: 0.7 }; // ellipse / stadium terminal
-    if (fill >= 0.86) return { kind: 'process', confidence: 0.6 }; // rounded rectangle
-  }
-  if (n === 4) {
-    const cx = box.x + box.w / 2;
-    const cy = box.y + box.h / 2;
-    // diamond: every vertex lies near the middle of a bounding-box edge
-    const nearMid = pts.every((p) => (Math.abs(p.x - cx) < box.w * 0.2 && (Math.abs(p.y - box.y) < box.h * 0.2 || Math.abs(p.y - box.y - box.h) < box.h * 0.2)) || (Math.abs(p.y - cy) < box.h * 0.2 && (Math.abs(p.x - box.x) < box.w * 0.2 || Math.abs(p.x - box.x - box.w) < box.w * 0.2)));
-    if (nearMid && fill < 0.7) return { kind: 'decision', confidence: 0.8 };
-    if (fill < 0.88 && fill > 0.55) return { kind: 'input', confidence: 0.6 }; // parallelogram
-    return { kind: 'process', confidence: 0.85 };
-  }
-  if (n >= 6) {
-    const circularity = (4 * Math.PI * area) / (peri * peri);
-    if (circularity > 0.8 && aspect > 0.8 && aspect < 1.25) return { kind: 'connector', confidence: 0.6 };
-    if (fill > 0.7 && fill < 0.83) return { kind: 'start', confidence: 0.6 }; // ellipse / rounded terminal
-    if (fill >= 0.83) return { kind: 'process', confidence: 0.55 }; // rounded rectangle
-    if (n === 6 && fill > 0.6) return { kind: 'loop', confidence: 0.4 }; // hexagon (preparation)
-  }
-  return { kind: 'process', confidence: 0.35 };
-}
-
 /**
  * Chooses the direction of one connecting stroke (pure, unit-testable).
  * `touched` lists [shapeIndex, pixelMass] for every shape the stroke passes
@@ -166,6 +97,10 @@ function classifyPolygon(cv: any, cnt: any, box: Box): { kind: NodeKind; confide
  * is the target; when the two masses are comparable (a plain line, no visible
  * arrowhead) the reading order (top→bottom, left→right) decides instead.
  * Returns null when fewer than two shapes are involved — never invents an edge.
+ *
+ * Kept as a public seam: the live pipeline (src/sketch/arrows.ts) now uses
+ * arrowhead geometry and flags direction-less strokes as `uncertain` instead;
+ * this helper remains for callers that only have per-shape pixel masses.
  */
 export function resolveDirection(
   touched: ReadonlyArray<readonly [number, number]>,
@@ -200,87 +135,22 @@ function inside(b: Box, x: number, y: number, pad = 0) {
   return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
 }
 
-function detectShapesAndLines(cv: any, canvas: HTMLCanvasElement): { shapes: Shape[]; edges: Array<{ a: number; b: number; mid: { x: number; y: number } }> } {
-  const src = cv.imread(canvas);
-  const gray = new cv.Mat();
-  const bin = new cv.Mat();
-  const contours = new cv.MatVector();
-  const hierarchy = new cv.Mat();
-  const shapes: Shape[] = [];
-  const edges: Array<{ a: number; b: number; mid: { x: number; y: number } }> = [];
-  try {
-    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-    cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
-    cv.adaptiveThreshold(gray, bin, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
-    const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-    cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, kernel, new cv.Point(-1, -1), 2);
-    kernel.delete();
-    cv.findContours(bin, contours, hierarchy, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE);
-    const W = canvas.width;
-    const H = canvas.height;
-    const minArea = (W * H) * 0.0025;
-    const maxArea = (W * H) * 0.5;
-    // Hole contours (with a parent) are the insides of outlined shapes — robust even when arrows touch the shape.
-    for (let i = 0; i < contours.size(); i++) {
-      const parent = hierarchy.intPtr(0, i)[3];
-      if (parent < 0) continue;
-      const cnt = contours.get(i);
-      const area = cv.contourArea(cnt);
-      if (area < minArea || area > maxArea) { cnt.delete(); continue; }
-      const r = cv.boundingRect(cnt);
-      const box = { x: r.x, y: r.y, w: r.width, h: r.height };
-      if (box.w < 25 || box.h < 15) { cnt.delete(); continue; }
-      const c = classifyPolygon(cv, cnt, box);
-      cnt.delete();
-      shapes.push({ box, area, ...c });
-    }
-    // remove nested duplicates (e.g. double-drawn outlines, text holes inside a box)
-    shapes.sort((a, b) => b.area - a.area);
-    const kept: Shape[] = [];
-    for (const s of shapes) {
-      if (kept.some((k) => inside(k.box, s.box.x, s.box.y, 4) && inside(k.box, s.box.x + s.box.w, s.box.y + s.box.h, 4))) continue;
-      kept.push(s);
-    }
-    shapes.length = 0;
-    shapes.push(...kept);
-
-    // Lines/arrows: erase shapes (with a margin covering the outline), then label remaining strokes.
-    const lines = bin.clone();
-    for (const s of shapes) {
-      const m = Math.max(8, Math.round(Math.min(s.box.w, s.box.h) * 0.12));
-      cv.rectangle(lines, new cv.Point(s.box.x - m, s.box.y - m), new cv.Point(s.box.x + s.box.w + m, s.box.y + s.box.h + m), new cv.Scalar(0), -1);
-    }
-    const labels = new cv.Mat();
-    const stats = new cv.Mat();
-    const cents = new cv.Mat();
-    const nLabels = cv.connectedComponentsWithStats(lines, labels, stats, cents, 8, cv.CV_32S);
-    const touchPad = Math.max(18, Math.round(Math.min(W, H) * 0.02));
-    for (let l = 1; l < nLabels; l++) {
-      const area = stats.intAt(l, cv.CC_STAT_AREA);
-      if (area < 30) continue;
-      const bx = stats.intAt(l, cv.CC_STAT_LEFT), by = stats.intAt(l, cv.CC_STAT_TOP), bw = stats.intAt(l, cv.CC_STAT_WIDTH), bh = stats.intAt(l, cv.CC_STAT_HEIGHT);
-      if (bw < 12 && bh < 12) continue; // specks / text dots
-      // count component pixels near each shape → touching shapes + arrowhead mass
-      const mass = new Map<number, number>();
-      for (let y = by; y < by + bh; y++) {
-        for (let x = bx; x < bx + bw; x++) {
-          if (labels.intAt(y, x) !== l) continue;
-          shapes.forEach((s, si) => {
-            const m = Math.max(8, Math.round(Math.min(s.box.w, s.box.h) * 0.12)) + touchPad;
-            if (inside(s.box, x, y, m)) mass.set(si, (mass.get(si) ?? 0) + 1);
-          });
-        }
-      }
-      const dir = resolveDirection([...mass.entries()], shapes.map((s) => s.box));
-      if (dir && !edges.some((e) => e.a === dir.a && e.b === dir.b)) {
-        edges.push({ ...dir, mid: { x: bx + bw / 2, y: by + bh / 2 } });
-      }
-    }
-    lines.delete(); labels.delete(); stats.delete(); cents.delete();
-  } finally {
-    src.delete(); gray.delete(); bin.delete(); contours.delete(); hierarchy.delete();
-  }
-  return { shapes, edges };
+/**
+ * A label must look like language, not scanner noise: at least one vowel (y
+ * included), mostly digits, or a short all-caps acronym. Random letter soup
+ * ("xqz", "qjw") is rejected so the UI shows “(no text found)” honestly
+ * instead of a confident wrong label.
+ */
+export function isPlausibleLabel(raw: string): boolean {
+  const t = raw.trim();
+  if (!t) return false;
+  if (t.length <= 2) return true;
+  const letters = t.replace(/[^a-z]/gi, '');
+  if (!letters) return /^[0-9\s?.,:<>=+\-*/%()'"!]+$/.test(t); // numbers / operators only
+  const digits = (t.match(/[0-9]/g) || []).length;
+  if (digits >= t.replace(/\s/g, '').length / 2) return true;
+  if (/^[A-Z0-9]{2,4}$/.test(t.replace(/\s/g, ''))) return true; // PDF, SQL, CSV…
+  return /[aeiouy]/i.test(letters);
 }
 
 export interface Word { text: string; box: Box; conf: number }
@@ -337,12 +207,18 @@ export function guessKindFromText(kind: NodeKind, label: string, isFirst: boolea
   const t = label.toLowerCase();
   if (/^(start|begin)\b/.test(t)) return 'start';
   if (/^(end|stop|finish|exit)\b/.test(t)) return 'end';
-  if (kind === 'start') return isLast && !isFirst ? 'end' : 'start';
-  if (kind === 'input' && /^(print|display|show|output)\b/.test(t)) return 'output';
-  if (/^(print|display|show|output)\b/.test(t) && kind === 'process') return 'output';
-  if (/^(read|input|enter|get)\b/.test(t) && kind === 'process') return 'input';
-  if (/\?$/.test(t) && kind === 'process') return 'decision';
-  if (/^(while|repeat|loop|for each|until)\b/.test(t) && (kind === 'process' || kind === 'condition')) return 'loop';
+  // Text beats geometry for the classic verbs — in a terminal-shaped box too.
+  const open = kind === 'process' || kind === 'start' || kind === 'input';
+  if (open && /^(print|display|show|output)\b/.test(t)) return 'output';
+  if (open && /^(read|input|enter|get)\b/.test(t)) return 'input';
+  if (open && /\?$/.test(t)) return 'decision';
+  if ((kind === 'process' || kind === 'condition' || kind === 'start') && /^(while|repeat|loop|for each|until)\b/.test(t)) return 'loop';
+  if (kind === 'start') {
+    // An action verb in a terminal-shaped box means it was really a process
+    // (the oval was just drawn loosely); only position decides start vs end.
+    if (/^(calculate|set|compute|add|send|save|open|update|delete|write|check|count|append|remove|ask)\b/.test(t)) return 'process';
+    return isLast && !isFirst ? 'end' : 'start';
+  }
   return kind;
 }
 
@@ -352,41 +228,71 @@ export async function recognise(original: HTMLCanvasElement, opts: RecogniseOpti
   const check = () => { if (signal?.aborted) throw new RecognitionCancelled(); };
   const notes: string[] = [];
   let shapes: Shape[] = [];
-  let lines: Array<{ a: number; b: number; mid: { x: number; y: number } }> = [];
+  let ink: Binary | null = null;
   let mode: Recognition['mode'] = 'text-only';
+
   if (opts.useShapes) {
-    try {
-      opts.progress('Loading shape detection (OpenCV.js, ≈9 MB on first use)…', null);
-      const cv = await loadOpenCV();
-      opts.progress('Detecting shapes and arrows…', null);
-      await new Promise((r) => setTimeout(r, 30));
-      check();
-      ({ shapes, edges: lines } = detectShapesAndLines(cv, canvas));
-      mode = shapes.length ? 'shapes' : 'text-only';
-      if (!shapes.length) notes.push('No closed shapes were found, so the text was read as a list of steps instead. Make sure boxes are fully closed and drawn with dark lines.');
-    } catch (e) {
-      if (e instanceof RecognitionCancelled) throw e;
-      notes.push(`Shape detection unavailable: ${e instanceof Error ? e.message : String(e)} Falling back to text-only recognition.`);
-    }
+    opts.progress('Preparing the image (light, contrast, skew)…', null);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('Could not read the image pixels in this browser.');
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const gray = rgbaToGray(img.data, img.width, img.height);
+    check();
+    opts.progress('Detecting shapes…', null);
+    await new Promise((r) => setTimeout(r, 20));
+    const pre = preprocess(gray);
+    ink = pre.ink;
+    notes.push(...pre.notes);
+    const found = shapesFromInk(pre.ink);
+    shapes = found.shapes;
+    notes.push(...found.notes);
+    mode = shapes.length ? 'shapes' : 'text-only';
+    if (!shapes.length) notes.push('No closed shapes were found, so the text was read as a list of steps instead. Make sure boxes are fully closed and drawn with dark lines.');
   }
+
   const worker = await createOcr(opts.progress, signal);
   let words: Word[] = [];
   let text = '';
+  let lines: AssemblyInput['lines'] = [];
   const shapeText = new Map<number, { text: string; conf: number }>();
   try {
     if (signal?.aborted) throw new RecognitionCancelled();
+    opts.progress('Recognising text…', null);
     ({ words, text } = await ocrPage(worker, canvas));
-    if (mode === 'text-only') {
+    if (mode === 'text-only' || !ink || !shapes.length) {
       return { nodes: [], edges: [], width: canvas.width, height: canvas.height, mode, notes, rawText: text };
     }
-    // Second pass for shapes whose text the page pass missed (common inside ovals and diamonds).
-    const missing = shapes.map((sh, i) => ({ sh, i })).filter(({ sh }) => !words.some((w) => inside(sh.box, w.box.x + w.box.w / 2, w.box.y + w.box.h / 2, 2)));
-    if (missing.length) {
+
+    // Connections: run AFTER OCR so label words are erased from the stroke
+    // mask (they must not look like lines) — arrows point by arrowhead
+    // geometry and are flagged `uncertain` when no head is visible.
+    check();
+    opts.progress('Tracing arrows and connections…', null);
+    const arrows = detectArrows(
+      ink,
+      shapes.map((s) => s.box),
+      words.map((w) => w.box),
+    );
+    lines = arrows.lines;
+    notes.push(...arrows.notes);
+
+    // Per-shape OCR for labels the page pass missed or read weakly — the crop
+    // isolates the text so neighbouring shapes cannot bleed into the label.
+    const wordsIn = (s: Shape) => words.filter((w) => inside(s.box, w.box.x + w.box.w / 2, w.box.y + w.box.h / 2, 2));
+    const weak = shapes
+      .map((sh, i) => ({ sh, i, ws: wordsIn(sh) }))
+      .filter(({ ws }) => {
+        if (!ws.length) return true;
+        const avg = ws.reduce((m, w) => m + w.conf, 0) / ws.length;
+        return avg < 55 || !isPlausibleLabel(ws.map((w) => w.text).join(' '));
+      });
+    if (weak.length) {
       await worker.setParameters({ tessedit_pageseg_mode: '6' as any });
-      for (let k = 0; k < missing.length; k++) {
+      for (let k = 0; k < weak.length; k++) {
         check();
-        opts.progress(`Reading text in shape ${k + 1} of ${missing.length}…`, k / missing.length);
-        shapeText.set(missing[k].i, await ocrShape(worker, canvas, missing[k].sh));
+        opts.progress(`Reading text in shape ${k + 1} of ${weak.length}…`, k / weak.length);
+        const got = await ocrShape(worker, canvas, weak[k].sh);
+        if (got.text && isPlausibleLabel(got.text)) shapeText.set(weak[k].i, got);
       }
     }
   } finally {
@@ -400,7 +306,7 @@ export async function recognise(original: HTMLCanvasElement, opts: RecogniseOpti
 
 export interface AssemblyInput {
   shapes: Shape[];
-  lines: Array<{ a: number; b: number; mid: { x: number; y: number } }>;
+  lines: Array<{ a: number; b: number; mid: { x: number; y: number }; uncertain?: boolean }>;
   words: Word[];
   /** Page-pass OCR text for shapes the page pass missed (key = shape index). */
   shapeText: Map<number, { text: string; conf: number }>;
@@ -414,11 +320,12 @@ export interface AssemblyInput {
 /**
  * Builds the final recognition from shape/line detections + OCR output.
  * Pure and deterministic, so the structural-recovery rules are unit-testable
- * without OpenCV or Tesseract: reading-order numbering, word-to-shape
- * assignment, Yes/No labels matched along the actual connecting segment
- * (not just its midpoint), kind heuristics from label text, confidence =
- * min(shape, text), and honest notes when nothing or little was recognised.
- * Lines referencing unknown shapes are dropped rather than guessed.
+ * without any engine: reading-order numbering, word-to-shape assignment,
+ * Yes/No labels matched along the actual connecting segment (not just its
+ * midpoint), kind heuristics from label text, confidence = min(shape, text),
+ * uncertain directions carried through for correction, and honest notes when
+ * nothing or little was recognised. Lines referencing unknown shapes are
+ * dropped rather than guessed.
  */
 export function assembleRecognition(input: AssemblyInput): Recognition {
   const { shapes, lines, words, shapeText, text, width, height, mode } = input;
@@ -433,39 +340,87 @@ export function assembleRecognition(input: AssemblyInput): Recognition {
     ws.forEach((w) => used.add(w));
     ws.sort((a, b) => (Math.abs(a.box.y - b.box.y) < a.box.h * 0.6 ? a.box.x - b.box.x : a.box.y - b.box.y));
     const extra = shapeText.get(i);
-    const label = (ws.length ? ws.map((w) => w.text).join(' ') : extra?.text ?? '').replace(/\s+([?.,:])/g, '$1').trim();
-    const textConf = ws.length ? ws.reduce((m, w) => m + w.conf, 0) / ws.length / 100 : extra?.text ? extra.conf / 100 : 0.3;
+    let fromWords = ws.map((w) => w.text).join(' ').replace(/\s+([?.,:])/g, '$1').trim();
+    if (fromWords && !isPlausibleLabel(fromWords)) fromWords = ''; // OCR noise → honest fallback
+    const label = (fromWords || extra?.text || '').trim();
+    let textConf = ws.length && fromWords ? ws.reduce((m, w) => m + w.conf, 0) / ws.length / 100 : extra?.text ? extra.conf / 100 : 0.3;
+    if (!label) textConf = 0.3;
     const confidence = Math.min(s.confidence, textConf);
-    return { id: idOf.get(i)!, kind: guessKindFromText(s.kind, label, n === 0, n === order.length - 1), label: label || '(no text found)', box: s.box, confidence };
+    return {
+      id: idOf.get(i)!,
+      kind: guessKindFromText(s.kind, label || '(no text found)', n === 0, n === order.length - 1),
+      label: label || '(no text found)',
+      box: s.box,
+      confidence,
+    };
   });
   // Yes/No labels: match each free word to the nearest connecting SEGMENT
   // (perpendicular distance), so labels sitting off the midpoint of long lines
   // still attach — and a word far from every segment attaches to nothing.
   const free = words.filter((w) => !used.has(w) && /^(yes|no|y|n|true|false)$/i.test(w.text.replace(/[^a-z]/gi, '')));
-  const edges: DetectedEdge[] = lines
-    .filter((l) => idOf.has(l.a) && idOf.has(l.b) && l.a !== l.b)
-    .map((l, k) => {
-      let label: string | undefined;
-      let bestKey: [number, number] | undefined;
-      const aBox = shapes[l.a].box;
-      const bBox = shapes[l.b].box;
-      for (const w of free) {
-        const cx = w.box.x + w.box.w / 2, cy = w.box.y + w.box.h / 2;
-        const d = distToSegment(cx, cy, aBox, bBox);
-        if (d >= 90) continue;
-        // Two strokes can run between the same shapes (a loop detouring around);
-        // tie-break on proximity to the stroke's own midpoint so the label lands
-        // on the branch it was drawn next to.
-        const key: [number, number] = [d, Math.hypot(cx - l.mid.x, cy - l.mid.y)];
-        if (!bestKey || key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1])) {
-          bestKey = key;
-          label = /^(y|yes|true)$/i.test(w.text.replace(/[^a-z]/gi, '')) ? 'yes' : 'no';
-        }
+  // Label reach scales with the image, but never below the classic 90 px.
+  const scale = Math.max(1, Math.min(2, Math.min(width, height) / 600));
+  const seenPairs = new Set<string>();
+  const edges: DetectedEdge[] = [];
+  let uncertainCount = 0;
+  for (const l of lines) {
+    if (!idOf.has(l.a) || !idOf.has(l.b) || l.a === l.b) continue;
+    // Directed duplicates (same stroke found twice) collapse; an uncertain
+    // duplicate of an existing pair is dropped in favour of the firmer edge.
+    const key = `${idOf.get(l.a)}→${idOf.get(l.b)}`;
+    if (seenPairs.has(key)) continue;
+    if (l.uncertain) {
+      const rev = `${idOf.get(l.b)}→${idOf.get(l.a)}`;
+      if (seenPairs.has(rev)) continue;
+    }
+    let label: string | undefined;
+    let bestKey: [number, number] | undefined;
+    const aBox = shapes[l.a].box;
+    const bBox = shapes[l.b].box;
+    for (const w of free) {
+      const cx = w.box.x + w.box.w / 2, cy = w.box.y + w.box.h / 2;
+      const d = distToSegment(cx, cy, aBox, bBox);
+      if (d >= 90 * scale) continue;
+      // Two strokes can run between the same shapes (a loop detouring around);
+      // tie-break on proximity to the stroke's own midpoint so the label lands
+      // on the branch it was drawn next to.
+      const key2: [number, number] = [d, Math.hypot(cx - l.mid.x, cy - l.mid.y)];
+      if (!bestKey || key2[0] < bestKey[0] || (key2[0] === bestKey[0] && key2[1] < bestKey[1])) {
+        bestKey = key2;
+        label = /^(y|yes|true)$/i.test(w.text.replace(/[^a-z]/gi, '')) ? 'yes' : 'no';
       }
-      return { id: `e${k + 1}`, source: idOf.get(l.a)!, target: idOf.get(l.b)!, label };
-    });
+    }
+    const edge: DetectedEdge = { id: `e${edges.length + 1}`, source: idOf.get(l.a)!, target: idOf.get(l.b)!, label };
+    if (l.uncertain) { edge.uncertain = true; uncertainCount++; }
+    seenPairs.add(key);
+    edges.push(edge);
+  }
   const lowConf = nodes.filter((n) => n.confidence < 0.5).length;
   if (lowConf) notes.push(`${lowConf} shape${lowConf > 1 ? 's have' : ' has'} low confidence — please check them.`);
+  if (uncertainCount) notes.push(`${uncertainCount} connection${uncertainCount > 1 ? 's had' : ' had'} no visible arrowhead — the direction shown is marked “?” for you to check.`);
   if (!edges.length && nodes.length > 1) notes.push('No arrows were recognised. Add the connections in the table below.');
   return { nodes, edges, width, height, mode, notes, rawText: text };
+}
+
+/**
+ * Turns a corrected recognition into the unified Workflow. With
+ * `keepPositions` the drawing's relative layout is preserved exactly (the
+ * boxes are only scaled); otherwise the graph is auto-laid-out.
+ */
+export function recognitionToWorkflow(nodes: DetectedNode[], edges: DetectedEdge[], keepPositions: boolean): Workflow {
+  const ids = new Set(nodes.map((n) => n.id));
+  const wf: Workflow = {
+    version: 1,
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      kind: n.kind,
+      label: n.label === '(no text found)' ? '' : n.label,
+      x: Math.round(n.box.x * 1.6),
+      y: Math.round(n.box.y * 1.6),
+    })),
+    edges: edges
+      .filter((e) => ids.has(e.source) && ids.has(e.target) && e.source !== e.target)
+      .map((e) => ({ id: e.id, source: e.source, target: e.target, label: e.label })),
+  };
+  return keepPositions ? wf : autoLayout(wf);
 }

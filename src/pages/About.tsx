@@ -9,7 +9,6 @@ const LIBS: Array<[string, string, string]> = [
   ['CodeMirror', 'MIT', 'https://codemirror.net'],
   ['WebLLM (MLC)', 'Apache-2.0', 'https://github.com/mlc-ai/web-llm'],
   ['Tesseract.js', 'Apache-2.0', 'https://tesseract.projectnaptha.com'],
-  ['OpenCV.js', 'Apache-2.0', 'https://opencv.org'],
   ['Pyodide', 'MPL-2.0', 'https://pyodide.org'],
   ['Sucrase', 'MIT', 'https://github.com/alangpierce/sucrase'],
   ['JSZip', 'MIT / GPLv3', 'https://stuk.github.io/jszip'],

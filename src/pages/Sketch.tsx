@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Plus, ScanLine, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Camera, ImagePlus, Plus, ScanLine, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
 import { useApp } from '../store/app';
 import { pickFile } from '../platform';
-import { imageToCanvas, recognise, RecognitionCancelled, guessOrientation } from '../sketch/recognize';
+import { imageToCanvas, recognise, RecognitionCancelled, guessOrientation, recognitionToWorkflow } from '../sketch/recognize';
 import type { DetectedEdge, DetectedNode, Recognition } from '../sketch/recognize';
-import { NODE_KINDS, KIND_INFO, isBranching } from '../engine/ir';
+import { NODE_KINDS, KIND_INFO } from '../engine/ir';
 import type { NodeKind, Workflow } from '../engine/ir';
-import { autoLayout } from '../engine/layout';
 import { textToWorkflow } from '../engine/nlToFlow';
 import { WaitCompanion } from '../components/Loading';
 import { Button, Callout, Card, CardHeader, Input, PageHeader, Progress, Select, Textarea, Toggle } from '../components/ui';
@@ -100,15 +99,7 @@ export default function Sketch() {
     toast({ kind: 'info', text: 'Recognition cancelled. The image is still here.' }, 3000);
   };
 
-  const buildFromShapes = (): Workflow => {
-    const ids = new Set(nodes.map((n) => n.id));
-    const wf: Workflow = {
-      version: 1,
-      nodes: nodes.map((n) => ({ id: n.id, kind: n.kind, label: n.label === '(no text found)' ? '' : n.label, x: Math.round(n.box.x * 1.6), y: Math.round(n.box.y * 1.6) })),
-      edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target) && e.source !== e.target).map((e) => ({ id: e.id, source: e.source, target: e.target, label: e.label })),
-    };
-    return keepPositions ? wf : autoLayout(wf);
-  };
+  const buildFromShapes = (): Workflow => recognitionToWorkflow(nodes, edges, keepPositions);
 
   const finish = async (wf: Workflow) => {
     if (!wf.nodes.length) { toast({ kind: 'warning', text: 'There is nothing to create yet.' }); return; }
@@ -129,8 +120,8 @@ export default function Sketch() {
         <PageHeader title="Sketch2Code" subtitle="Turn a photo of a hand-drawn flowchart into an editable diagram." />
         <Card className="space-y-3 p-5 text-[14px]">
           <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-neutral-900 dark:text-neutral-100" />Your image stays on this device</div>
-          <p className="text-neutral-600 dark:text-neutral-400">Recognition runs locally in your browser. To do that, two open-source engines are downloaded once from public CDNs: <strong>OpenCV.js</strong> (shape and arrow detection, about 9 MB) and <strong>Tesseract.js</strong> with English text data (about 5 MB). Only the engines are downloaded — your picture is never uploaded.</p>
-          <p className="text-neutral-600 dark:text-neutral-400">Recognition is approximate. You will always get a correction view before anything is created.</p>
+          <p className="text-neutral-600 dark:text-neutral-400">Recognition runs locally in your browser and your picture is never uploaded. Shape and arrow detection is built into the app — no download, works offline. Only the text engine (<strong>Tesseract.js</strong> with English data, about 5 MB) is downloaded once from a public CDN.</p>
+          <p className="text-neutral-600 dark:text-neutral-400">Recognition is approximate. You will always get a correction view — shapes, text, connections, confidence — before anything is created.</p>
           <Button variant="primary" onClick={() => setSettings({ ocrConsent: true })}>Allow and continue</Button>
         </Card>
       </div>
@@ -155,7 +146,7 @@ export default function Sketch() {
             </>
           )}
         </div>
-        <div className="mt-3"><Toggle checked={useShapes} onChange={setUseShapes} label="Detect shapes and arrows" description="Uses OpenCV.js. Turn off to read a written list of steps instead (text only)." /></div>
+        <div className="mt-3"><Toggle checked={useShapes} onChange={setUseShapes} label="Detect shapes and arrows" description="Built-in shape and arrow detection (no download). Turn off to read a written list of steps instead (text only)." /></div>
         <p className="mt-3 text-[12px] text-neutral-500">Tips: dark pen on white paper, boxes fully closed, arrows touching the shapes, photo taken straight from above with even light.</p>
         {progress && <div className="mt-3 space-y-1"><Progress value={progress.value} label="Recognition progress" /><p className="text-[12px] text-neutral-500">{progress.stage}</p><WaitCompanion /></div>}
         {error && <Callout tone="error" className="mt-3" title="Recognition failed" action={<Button size="sm" onClick={() => void run()}>Retry</Button>}>{error}</Callout>}
@@ -172,7 +163,8 @@ export default function Sketch() {
                   {nodes.map((n) => (
                     <g key={n.id}>
                       <rect x={n.box.x * scale} y={n.box.y * scale} width={n.box.w * scale} height={n.box.h * scale} fill="none" stroke={OVERLAY} strokeWidth={0.4} />
-                      <text x={n.box.x * scale + 0.6} y={n.box.y * scale + 2.6} fontSize={2.4} fill={OVERLAY} fontWeight={700}>{n.id.slice(1)}</text>
+                      <circle cx={n.box.x * scale + 2.2} cy={n.box.y * scale + 2.4} r={2.4} fill={OVERLAY} />
+                      <text x={n.box.x * scale + 2.2} y={n.box.y * scale + 3.3} fontSize={2.6} fill="#fff" fontWeight={700} textAnchor="middle">{n.id.slice(1)}</text>
                     </g>
                   ))}
                 </svg>
@@ -197,6 +189,10 @@ export default function Sketch() {
                               {NODE_KINDS.map((k) => <option key={k} value={k}>{KIND_INFO[k].title}</option>)}
                             </Select>
                             <Input value={n.label} onChange={(e) => setNodes(nodes.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} className={`h-8 min-w-0 flex-1 text-[12px] ${n.confidence < 0.5 ? 'border-amber-400' : ''}`} aria-label="Text" />
+                            <span
+                              title={n.confidence < 0.5 ? 'Low confidence — check this shape' : n.confidence < 0.75 ? 'Medium confidence' : 'High confidence'}
+                              className={`w-10 shrink-0 text-right font-mono text-[11px] ${n.confidence < 0.5 ? 'text-red-600 dark:text-red-400' : n.confidence < 0.75 ? 'text-amber-600 dark:text-amber-400' : 'text-neutral-500'}`}
+                            >{Math.round(n.confidence * 100)}%</span>
                             <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => { setNodes(nodes.filter((x) => x.id !== n.id)); setEdges(edges.filter((e) => e.source !== n.id && e.target !== n.id)); }} aria-label="Remove shape"><Trash2 className="h-3.5 w-3.5" /></Button>
                           </div>
                         ))}
@@ -206,20 +202,23 @@ export default function Sketch() {
                     <div>
                       <div className="mb-1.5 font-medium">Connections</div>
                       <div className="space-y-1.5">
-                        {edges.map((e, i) => {
-                          const src = nodes.find((n) => n.id === e.source);
-                          return (
-                            <div key={e.id} className="flex items-center gap-1.5">
-                              <Select value={e.source} onChange={(ev) => setEdges(edges.map((x, j) => (j === i ? { ...x, source: ev.target.value } : x)))} className="h-8 min-w-0 flex-1 text-[12px]" aria-label="From">{nodes.map((n) => <option key={n.id} value={n.id}>{n.id.slice(1)} · {n.label.slice(0, 18)}</option>)}</Select>
-                              <span className="text-neutral-400">→</span>
-                              <Select value={e.target} onChange={(ev) => setEdges(edges.map((x, j) => (j === i ? { ...x, target: ev.target.value } : x)))} className="h-8 min-w-0 flex-1 text-[12px]" aria-label="To">{nodes.map((n) => <option key={n.id} value={n.id}>{n.id.slice(1)} · {n.label.slice(0, 18)}</option>)}</Select>
-                              {src && isBranching(src.kind) && (
-                                <Select value={e.label ?? ''} onChange={(ev) => setEdges(edges.map((x, j) => (j === i ? { ...x, label: ev.target.value || undefined } : x)))} className="h-8 w-20 shrink-0 text-[12px]" aria-label="Branch"><option value="">?</option><option value="yes">Yes</option><option value="no">No</option></Select>
-                              )}
-                              <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => setEdges(edges.filter((x) => x.id !== e.id))} aria-label="Remove connection"><Trash2 className="h-3.5 w-3.5" /></Button>
-                            </div>
-                          );
-                        })}
+                        {edges.map((e, i) => (
+                          <div key={e.id} className="flex items-center gap-1.5">
+                            <Select value={e.source} onChange={(ev) => setEdges(edges.map((x, j) => (j === i ? { ...x, source: ev.target.value } : x)))} className="h-8 min-w-0 flex-1 text-[12px]" aria-label="From">{nodes.map((n) => <option key={n.id} value={n.id}>#{n.id.slice(1)} {n.label === '(no text found)' ? '(no text)' : n.label.slice(0, 16)}</option>)}</Select>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 shrink-0"
+                              onClick={() => setEdges(edges.map((x, j) => (j === i ? { ...x, source: x.target, target: x.source } : x)))}
+                              aria-label="Swap direction"
+                              title="Swap the arrow direction"
+                            ><ArrowLeftRight className="h-3.5 w-3.5" /></Button>
+                            <Select value={e.target} onChange={(ev) => setEdges(edges.map((x, j) => (j === i ? { ...x, target: ev.target.value } : x)))} className="h-8 min-w-0 flex-1 text-[12px]" aria-label="To">{nodes.map((n) => <option key={n.id} value={n.id}>#{n.id.slice(1)} {n.label === '(no text found)' ? '(no text)' : n.label.slice(0, 16)}</option>)}</Select>
+                            <Select value={e.label ?? ''} onChange={(ev) => setEdges(edges.map((x, j) => (j === i ? { ...x, label: ev.target.value || undefined } : x)))} className="h-8 w-20 shrink-0 text-[12px]" aria-label="Branch" title={e.uncertain ? 'No arrowhead was seen — check this direction and the branch label' : 'Branch label'}><option value="">—</option><option value="yes">Yes</option><option value="no">No</option></Select>
+                            {e.uncertain && <span title="No arrowhead was visible — direction is a guess, please verify" className="shrink-0 rounded bg-amber-100 px-1 font-mono text-[11px] font-bold text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">?</span>}
+                            <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => setEdges(edges.filter((x) => x.id !== e.id))} aria-label="Remove connection"><Trash2 className="h-3.5 w-3.5" /></Button>
+                          </div>
+                        ))}
                       </div>
                       <Button size="sm" variant="ghost" className="mt-1" icon={<Plus className="h-3.5 w-3.5" />} disabled={nodes.length < 2} onClick={() => setEdges([...edges, { id: uid('e'), source: nodes[0].id, target: nodes[1].id }])}>Add connection</Button>
                     </div>

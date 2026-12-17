@@ -152,7 +152,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader title="Privacy" icon={<Shield className="h-4 w-4" />} />
         <div className="space-y-4 p-4 text-[13px]">
-          <Toggle checked={settings.ocrConsent} onChange={(v) => setSettings({ ocrConsent: v })} label="Allow Sketch2Code to download recognition engines" description="OpenCV.js and Tesseract.js (with English language data) are downloaded from public CDNs on first use. Your images are processed on this device and never uploaded." />
+          <Toggle checked={settings.ocrConsent} onChange={(v) => setSettings({ ocrConsent: v })} label="Allow Sketch2Code to download recognition engines" description="Tesseract.js (with English language data) is downloaded from a public CDN on first use; shape and arrow detection is built in and needs no download. Your images are processed on this device and never uploaded." />
           <div className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
             <Toggle checked={settings.evolveConsent === true} onChange={(v) => void changeConsent(v)} label={<span className="inline-flex items-center gap-1.5"><BarChart3 className="h-4 w-4" />GENESIS EVOLVE — help improve the app</span>} description="Optional. Records anonymous counters on this device only: which features are used, error categories, performance ranges and compatibility (e.g. WebGPU yes/no). Never prompts, code, project content, files, images or personal data. Nothing is sent automatically." />
             {settings.evolveConsent && (

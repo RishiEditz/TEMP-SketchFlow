@@ -96,12 +96,12 @@ Key wiring facts:
 
 ```
 npm run check   → exit 0   (tsc --noEmit + eslint + vitest)
-  Tests  392 passed | 1 skipped (393)
-  Files  27
-npm run build  → exit 0   (vite build, ✓ built in 12.68s)
+  Tests  419 passed | 1 skipped (420)
+  Files  28
+npm run build  → exit 0   (vite build, ✓ built in 12.70s)
 ```
 
-Per-file counts: `blueprints` 65 · `recipes` 24 · `gen` 22 (1 skipped) · `ui` 41 · `ml` 18 · `reliability` 18 · `classify` 17 · `recognize` 17 · `app` 12 · `assistant` 13 · `understand` 12 · `understanding` 14 · `site` 14 · `functional` 14 · `engine` 11 · `siteSync` 11 · `universal` 11 · `graph` 9 · `installable` 8 · `feedback` 7 · `study` 7 · `directions` 6 · `debug` 6 · `offline` 5 · `store` 4 · `appBuilder` 4 · `postCreateEdit` 3.
+Per-file counts: `blueprints` 65 · `recipes` 24 · `gen` 22 (1 skipped) · `ui` 42 · `sketchPipeline` 26 · `ml` 18 · `reliability` 18 · `classify` 17 · `recognize` 17 · `app` 12 · `assistant` 13 · `understand` 12 · `understanding` 14 · `site` 14 · `functional` 14 · `engine` 11 · `siteSync` 11 · `universal` 11 · `graph` 9 · `installable` 8 · `feedback` 7 · `study` 7 · `directions` 6 · `debug` 6 · `offline` 5 · `store` 4 · `appBuilder` 4 · `postCreateEdit` 3.
 
 Notable execution (not string-checking) evidence: `functional.test.ts` runs generated website and application code (page navigation, form validation, list CRUD, blueprint script integrity); `engine.test.ts` runs generated Python under `python3`; `buildWebPreview` error paths are asserted.
 
@@ -111,7 +111,7 @@ Notable execution (not string-checking) evidence: `functional.test.ts` runs gene
 |---|---|
 | IR + provenance | `src/engine/ir.ts`, `src/engine/siteFlow.ts`, `src/engine/site/sync.ts` |
 | Understanding | `src/engine/understand.ts`, `src/engine/flowPlan.ts`, `src/engine/classify.ts`, `src/engine/blueprints/index.ts` |
-| Sketch | `src/sketch/recognize.ts` (pure `assembleRecognition`, `resolveDirection`, `distToSegment`) |
+| Sketch | `src/sketch/{pipeline,shapes,arrows,raster,recognize}.ts` (preprocess → enclosed-region shapes → skeleton arrows → assembly), `src/pages/Sketch.tsx` (correction UI) |
 | Site engine | `src/engine/site/{graph,suggest,generate,css}.ts`, `src/lib/siteProject.ts` |
 | Study pipeline | `src/engine/studySource.ts`, `src/engine/ml/gen.ts` (`qaUI`) |
 | Editor/search | `src/pages/FlowEditor.tsx` (toolbar search, invalid-generate callout, absorb hooks) |
@@ -150,3 +150,86 @@ npm run check    # typecheck + lint + 393 tests
 npm run build    # production bundle
 npm run dev      # local preview
 ```
+
+## 9. Critical repair round — video + recognition rebuild (2026-12-13)
+
+### 9.1 Root causes found
+
+**Video (why the deployed site showed a black box):** the live GitHub Pages site is built from
+`main`, and PRs #1–#3 merged pre-branding states of this line while a later commit added only the
+root-level MP4 — so production ran `loading.mp4`-era config without the asset. This branch’s config
+was already correct; what was missing was *graceful failure*: `public/splash.css` hides the static
+logo whenever a `.sf-video` box exists, so a video `error` left a black rectangle. Fixed with
+`public/splash-video.js` (injected by `vite.config.ts`; external file because the CSP forbids inline
+scripts) which removes the box on `error` or when no frame arrives in 8 s, letting the CSS logo
+fallback show. The animation itself was **not** replaced.
+
+**Recognition (structural rebuild, not threshold tuning):** the previous stack depended on
+OpenCV.js from a CDN (never loadable offline, and only `recognize.ts` used it) plus reading-order
+fallbacks that invented edges. Rebuilt as a pure-TypeScript pipeline: `raster.ts` (box blur /
+flattenLighting / stretchContrast / median3 / adaptive threshold / skew estimate+rotate / close),
+`shapes.ts` (flood-fill background → **enclosed regions** are shape interiors, so arrows and labels
+can never become shapes; `classifyPolygon` covers all twelve families and flags `unknown` at low
+confidence instead of guessing “process”), `arrows.ts` (strokes = ink − shape boxes − words,
+Zhang–Suen thinning, junction clustering, greedy straight-through re-pairing so crossings stay two
+arrows, chord-calibrated arrowhead mass detection, `uncertain` instead of reading-order guessing),
+`pipeline.ts` (wiring), `recognize.ts` (assembly, `isPlausibleLabel`, `recognitionToWorkflow`,
+uncertain propagation).
+
+Bugs found and fixed during validation (each was caught by a failing test, not by inspection):
+staircase-diagonal skeleton edges created fake junctions (diagonal-bridge rule); a thick X split
+into two junction pixels (≤3 px clustering); single-step departure angles faked direction (5-step
+baseline); slice thickness overcounts diagonals (chord-mass calibration); the tangent aim test
+rejected source ends (walk-both-ways line test); two parallel arrows enclosed a phantom “shape”
+(aspect guard); jittered rectangles classified as loop hexagons (fill < 0.86); flat ovals fell
+below the circularity cut (0.62 + fill split); label reach shrank below 90 px on small images
+(scale floor 1); label heuristics now send action verbs in terminal-shaped boxes to `process` and
+`print/read` to `output/input`.
+
+**Correction screen:** numbered overlay badges, per-shape confidence %, a Swap-direction button on
+every connection, an always-visible branch (Yes/No) selector, a “?” badge on any connection whose
+arrowhead was not seen, and consent/Settings/About/README copy updated (OpenCV removed from the
+third-party list — shape detection is now built in; only Tesseract is downloaded, with consent).
+
+### 9.2 Files changed this round
+
+`src/sketch/{raster,shapes,arrows,pipeline,recognize}.ts` (new/rewritten), `src/pages/Sketch.tsx`
+(correction UI + consent copy), `src/pages/Settings.tsx`, `src/pages/About.tsx`, `public/splash-video.js`
+(new), `vite.config.ts` (script injection), `README.md`, `docs/{TESTING,ARCHITECTURE-ASSESESSMENT,FINAL-REPORT}.md`,
+`tests/sketchPipeline.test.ts` (new, 26 tests), `tests/ui.test.tsx` (+1 correction-UI test).
+
+### 9.3 Video playback verification
+
+- Production build contains the element and the asset: `dist/index.html` has the `.sf-video` box
+  with `autoplay muted loop playsinline`, `src="./brand/sketchflow-loader.mp4"` (relative → safe
+  under the `/TEMP-SketchFlow/` subpath, hash router), plus `<script src="./splash-video.js">`;
+  `dist/brand/sketchflow-loader.mp4` is 2,327,680 bytes.
+- The MP4 was parsed directly: **1004×564 (16:9), 10.03 s, avc1** — matches the configured
+  `zoom: 0.5625`, focus 50/50, size 220 px.
+- `vite preview` curl checks: `/` → 200 (2,495 B), `/brand/sketchflow-loader.mp4` → 200
+  `video/mp4` 2,327,680 B, `/splash-video.js` → 200, logo → 200.
+- **Not verified:** actual frames rendering in a browser — no browser automation exists in this
+  environment (Playwright Chromium CDN blocked). Desktop/mobile visual checks must be done after
+  merge; the code paths (autoplay attrs, error fallback, reduced-motion CSS) are covered by
+  inspection + jsdom tests only.
+
+### 9.4 Recognition test results
+
+`npm run check` → exit 0: typecheck, eslint, **419 passed | 1 skipped (420)** across 28 files —
+26 new `sketchPipeline` tests (the twelve mandated sample categories + geometry/preprocessing units)
+and 1 new `ui` correction-screen test, with all prior tests (including the 17 `recognize` contract
+tests) green. `npm run build` → exit 0 (12.70 s). Full per-sample results and limitations are in
+`docs/TESTING.md` § Round 11.
+
+### 9.5 Remaining limitations (honest)
+
+- Real OCR (Tesseract) and real photographs could not be exercised in this environment (network
+  blocked for the OCR CDN; no camera). Word boxes in tests are mocked; OCR accuracy on photos and
+  handwriting is therefore *unverified here* and runs only on the user’s device.
+- No real-browser run was possible (see 9.3) — no console-error/network sweep, no mobile viewport
+  check from this environment.
+- Classification covers the twelve flowchart families; unfamiliar symbols are returned `unknown`
+  with low confidence for explicit user correction — never silently re-labelled.
+- The deployed GitHub Pages site updates only when this branch merges to `main` (Pages workflow
+  triggers on `main`).
+

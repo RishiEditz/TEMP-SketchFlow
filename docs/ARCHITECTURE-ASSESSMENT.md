@@ -14,7 +14,7 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 | Validator (`src/engine/validate.ts`): dangling edge, no end, unreachable, missing branch, too many branches, unlabelled branch, end with outgoing | functional tests assert every code | **KEEP**, extend |
 | Visual editor: React Flow, undo/redo, copy/paste, zoom/pan/fit, auto-layout, PNG/SVG export, keyboard delete, palette of all 12 kinds | `tests/ui.test.tsx` FlowEditor suite (22 tests) | **KEEP**, extend (search, large-diagram navigation, function bodies) |
 | NL steps parser (`nlToFlow.ts`, 432 lines): indentation blocks, decisions, loops, validation, function/subprocess, yes/no follow, retry/jump | engine tests | **KEEP** as the step-language parser |
-| Sketch2Code: OpenCV.js + Tesseract.js browser-local shape/OCR/arrow recognition, Yes/No branch detection, correction UI, per-shape confidence, cancellation, consent gate | ui tests + recorded browser round | **KEEP** (input A) |
+| Sketch2Code: built-in browser-local shape/arrow detection (preprocessing, all 12 symbols, arrowhead direction, crossings, uncertain flags) + Tesseract.js OCR, Yes/No branch detection, correction UI with confidence %, cancellation, consent gate | ui tests + synthetic-drawing pipeline suite + recorded browser round | **KEEP** (input A) |
 | Codegen → 8 stacks, validation-gated, sandboxed execution (iframe/worker/Pyodide), plain-words diagnosis | gen/functional/reliability tests | **KEEP** — but see §10 gaps below |
 | Site engine: description → page/section/button plan → hash-routed multi-page site with forms, lists, validation, styles | site tests + browser rounds | **KEEP** as the Website engine's generator |
 | ML engine: 9 tasks, shipped digit weights (0.987 accuracy), honest "weights missing" states, per-project tests | ml tests, 9/9 generated-project tests | **KEEP** |
@@ -87,7 +87,7 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 **Technical constraints**
 - Static-hostable (GitHub Pages): hash routing, no server, IndexedDB only; storage keys and
   project shape stay backward compatible (additive fields only).
-- Free-first: WebLLM/Pyodide local, OpenCV/Tesseract CDN with consent; no paid calls.
+- Free-first: WebLLM/Pyodide local, built-in shape detection, Tesseract CDN with consent; no paid calls.
 - Low-end laptops: keep the 665 KB main + lazy 6.1 MB LLM split; measure before adding weight.
 - 266-test baseline stays green; every stage ships regression tests.
 
@@ -130,7 +130,7 @@ tested), **PARTIAL** (works but does not meet the requirement), **MISSING** (doe
 
 ### Partial
 - Visitor-flow absorption runs on explicit save/undo/redo (not on every keystroke), and regeneration of a manually-edited flow is deferred with a notice instead of overwriting it — by design, tested as such (`siteSync.test.ts`).
-- OCR engines (Tesseract/OpenCV) are not present in this environment, so sketch tests cover the structural recovery pipeline; on a real browser the same code runs behind the consent gate.
+- The OCR engine (Tesseract) cannot download in this environment, so sketch tests cover preprocessing/shapes/arrows with synthetic drawings (including rotated, uneven-lit and crossing-arrow samples) and mock OCR words; on a real browser OCR runs behind the consent gate.
 - Understanding confidence is honest but heuristic: `low` unfamiliar ideas are offered questions and an explicit label, never silently forced into an architecture.
 
 ### Planned

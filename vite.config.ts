@@ -17,10 +17,12 @@ const loadingVideoPlugin = {
   transformIndexHtml(html: string) {
     if (!hasLoadingVideo) return html;
     const style = `height:${100 * video.zoom}%;transform:translate(-${video.focusX}%,-${video.focusY}%)`;
-    return html.replace(
-      /<img src="\.\/brand\/logo-full\.png"[^>]*\/>/,
-      `<img class="sf-splash-logo" src="./brand/sketchflow-logo.png" alt="" width="240" height="240" /><div class="sf-video" style="width:${video.size}px;height:${video.size}px"><video src="${video.src}" autoplay muted loop playsinline preload="auto" aria-hidden="true" style="${style}"></video></div>`,
-    );
+    return html
+      .replace(
+        /<img src="\.\/brand\/logo-full\.png"[^>]*\/>/,
+        `<img class="sf-splash-logo" src="./brand/sketchflow-logo.png" alt="" width="240" height="240" /><div class="sf-video" style="width:${video.size}px;height:${video.size}px"><video src="${video.src}" autoplay muted loop playsinline preload="auto" aria-hidden="true" style="${style}"></video></div>`,
+      )
+      .replace('</body>', '<script src="./splash-video.js" defer></script></body>');
   },
 };
 

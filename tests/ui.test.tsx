@@ -422,6 +422,38 @@ describe('Sketch2Code: consent → recognise → correct → create', () => {
     if (gen.ok) expect(Object.keys(gen.result.files).length).toBeGreaterThan(0);
   });
 
+  it('correction screen shows confidence, swap-direction and flags uncertain edges', async () => {
+    useApp.getState().setSettings({ ocrConsent: true });
+    render(<SketchPage />);
+    await pickAndChooseImage();
+
+    const rec: Recognition = {
+      ...MOCK_RECOGNITION,
+      edges: [
+        { id: 'e1', source: 'n1', target: 'n2', uncertain: true },
+        { id: 'e2', source: 'n2', target: 'n3' },
+      ],
+      notes: ['1 connection had no visible arrowhead — the direction shown is marked “?” for you to check.'],
+    };
+    vi.mocked(recognise).mockResolvedValue(rec);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Recognise/ })); });
+    await screen.findByText('Check and correct');
+
+    // every shape shows its recognition confidence
+    expect(screen.getAllByText('90%')).toHaveLength(3);
+    // every connection has a visible branch selector, not only decisions
+    expect(screen.getAllByLabelText('Branch')).toHaveLength(2);
+    // the uncertain edge carries a visible “?” badge with an explanation
+    expect(screen.getByTitle('No arrowhead was visible — direction is a guess, please verify')).toBeTruthy();
+    // swap flips the first connection's direction before anything is created
+    const swaps = screen.getAllByLabelText('Swap direction');
+    expect(swaps).toHaveLength(2);
+    await act(async () => { fireEvent.click(swaps[0]); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create flowchart/ })); });
+    await waitFor(() => expect(window.location.hash).toBe('#/flow'));
+    expect(useApp.getState().current!.workflow.edges[0]).toMatchObject({ source: 'n2', target: 'n1' });
+  });
+
   it('cancel stops a running recognition and keeps the image on screen', async () => {
     useApp.getState().setSettings({ ocrConsent: true });
     render(<SketchPage />);
