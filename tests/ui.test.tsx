@@ -432,6 +432,55 @@ describe('flowchart editor: add, persist, undo/redo, delete', () => {
     expect(useApp.getState().current!.workflow.nodes).toHaveLength(1);
   });
 
+  it('diagram search finds nodes, cycles with Enter, and reports no matches honestly', async () => {
+    // Seed a workflow with known labels before mounting the editor.
+    await act(async () => {
+      useApp.getState().updateProject({
+        workflow: {
+          version: 1,
+          nodes: [
+            { id: 'n1', kind: 'start', label: 'Start', x: 0, y: 0 },
+            { id: 'n2', kind: 'process', label: 'Calculate total', x: 0, y: 100 },
+            { id: 'n3', kind: 'output', label: 'Send email report', x: 0, y: 200 },
+            { id: 'n4', kind: 'process', label: 'Calculate tax', x: 0, y: 300 },
+          ],
+          edges: [
+            { id: 'e1', source: 'n1', target: 'n2' },
+            { id: 'e2', source: 'n2', target: 'n3' },
+            { id: 'e3', source: 'n3', target: 'n4' },
+          ],
+        },
+      });
+    });
+    const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+    render(<FlowEditor />);
+
+    const box = screen.getByLabelText('Search diagram') as HTMLInputElement;
+    expect(box.maxLength).toBe(60); // bounded query
+    await act(async () => { fireEvent.change(box, { target: { value: 'calc' } }); });
+    expect(screen.getByText('1/2')).toBeTruthy();
+
+    // Panels render twice in this environment — take the first instance (see §known quirks).
+    const textValue = () => (screen.getAllByLabelText('Text')[0] as HTMLTextAreaElement).value;
+    // Enter centres the first match and the inspect panel shows its text.
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
+    expect(textValue()).toBe('Calculate total');
+    // again → second match; once more → wraps to the first.
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
+    expect(textValue()).toBe('Calculate tax');
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
+    expect(textValue()).toBe('Calculate total');
+    // Shift+Enter steps backwards.
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter', shiftKey: true }); });
+    expect(textValue()).toBe('Calculate tax');
+
+    // A query with no hits says so, and the jump buttons are disabled (no invented targets).
+    await act(async () => { fireEvent.change(box, { target: { value: 'zzzz' } }); });
+    expect(screen.getByText('no matches')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next match' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Previous match' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('an idea described in text becomes a real editable flowchart with its open questions (§2C)', async () => {
     const { default: FlowEditor } = await import('../src/pages/FlowEditor');
     render(<FlowEditor />);

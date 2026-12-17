@@ -5,7 +5,7 @@ import {
 import type { Connection, Edge, EdgeChange, NodeChange, OnSelectionChangeParams } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  AlertTriangle, CheckCircle2, Code2, Copy, CopyPlus, ClipboardPaste, Download, LayoutGrid, Maximize, PanelRight, Redo2, Sparkles, Trash2, Undo2, Wand2, X, Image as ImageIcon, Plus,
+  AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Code2, Copy, CopyPlus, ClipboardPaste, Download, LayoutGrid, Maximize, PanelRight, Redo2, Sparkles, Trash2, Undo2, Wand2, X, Image as ImageIcon, Plus,
 } from 'lucide-react';
 import { useApp } from '../store/app';
 import type { NodeKind, WFNode, Workflow } from '../engine/ir';
@@ -92,6 +92,19 @@ function Editor() {
   const [genIssues, setGenIssues] = useState<string[] | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
+
+  // Diagram search (Stage 9.6): bounded — a 60-char query cycling the first 50
+  // matches; Enter / Shift+Enter jump forward/back and centre the node.
+  const [search, setSearch] = useState('');
+  // -1 = not positioned yet, so the first jump lands on the first match.
+  const [searchIdx, setSearchIdx] = useState(-1);
+  const searchResult = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return { list: [] as WFNode[], total: 0 };
+    const all = wf.nodes.filter((n) => n.label.toLowerCase().includes(q) || (n.code ?? '').toLowerCase().includes(q));
+    return { list: all.slice(0, 50), total: all.length };
+  }, [search, wf.nodes]);
+  useEffect(() => { setSearchIdx(-1); }, [search]);
 
   const validation = useMemo(() => validateWorkflow(wf), [wf]);
   const errors = validation.issues.filter((i) => i.severity === 'error');
@@ -302,6 +315,16 @@ function Editor() {
     setRfNodes((ns) => ns.map((x) => ({ ...x, selected: x.id === id })));
     rf.setCenter(n.x + NODE_W / 2, n.y + NODE_H / 2, { zoom: 1.2, duration: 300 });
     setPanel('inspect');
+  };
+
+  const effIdx = searchResult.list.length ? Math.min(Math.max(searchIdx, 0), searchResult.list.length - 1) : 0;
+  const jumpMatch = (dir: 1 | -1) => {
+    const list = searchResult.list;
+    if (!list.length) return;
+    const base = searchIdx < 0 ? (dir > 0 ? -1 : 0) : Math.min(searchIdx, list.length - 1);
+    const next = ((base + dir) % list.length + list.length) % list.length;
+    setSearchIdx(next);
+    focusNode(list[next].id);
   };
 
   const fromText = async (useAiModel: boolean) => {
@@ -537,6 +560,23 @@ function Editor() {
         <Button size="sm" variant="ghost" icon={<ImageIcon className="h-4 w-4" />} onClick={() => void exportPng()} disabled={!wf.nodes.length}>PNG</Button>
         <Button size="sm" variant="ghost" icon={<Download className="h-4 w-4" />} onClick={() => void exportSvg()} disabled={!wf.nodes.length}>SVG</Button>
         <div className="ml-auto flex items-center gap-1 pl-2">
+          <div className="flex items-center gap-1" role="search">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); jumpMatch(e.shiftKey ? -1 : 1); } }}
+              placeholder="Find node…"
+              aria-label="Search diagram"
+              maxLength={60}
+              disabled={!wf.nodes.length}
+              className="w-28 px-2 text-[12px]"
+            />
+            <span aria-live="polite" className="w-12 shrink-0 text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">
+              {search.trim() ? (searchResult.total ? `${effIdx + 1}/${searchResult.total > 50 ? '50+' : searchResult.total}` : 'no matches') : ''}
+            </span>
+            <Button size="sm" variant="ghost" icon={<ChevronUp className="h-4 w-4" />} onClick={() => jumpMatch(-1)} disabled={!searchResult.list.length} aria-label="Previous match" title="Previous match (Shift+Enter)" />
+            <Button size="sm" variant="ghost" icon={<ChevronDown className="h-4 w-4" />} onClick={() => jumpMatch(1)} disabled={!searchResult.list.length} aria-label="Next match" title="Next match (Enter)" />
+          </div>
           <Button size="sm" variant="ghost" icon={<PanelRight className="h-4 w-4" />} onClick={() => setPanel(panel ? null : 'inspect')} aria-label="Toggle side panel" />
           <Button size="sm" variant="primary" icon={<Code2 className="h-4 w-4" />} onClick={() => generate()}>Generate code</Button>
         </div>
