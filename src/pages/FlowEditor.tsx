@@ -10,6 +10,21 @@ import {
 import { useApp } from '../store/app';
 import type { NodeKind, WFNode, Workflow } from '../engine/ir';
 import { NODE_KINDS, KIND_INFO, isBranching, normaliseBranch, coerceWorkflow } from '../engine/ir';
+import { absorbSiteFlow } from '../engine/site/sync';
+import type { SitePlan } from '../engine/site/model';
+
+/**
+ * Stage 9.1 — map a site flow's edits onto the SitePlan so flowchart changes
+ * become real site behaviour (page deletes/renames, button rewires). Conservative:
+ * unmapped edits stay flowchart-only; hand-authored workflows are untouched.
+ * Module-level (not a hook) so commit/undo/redo can call it without dep churn.
+ */
+const absorbSiteEdit = (wf: Workflow, updateProject: (patch: { site: SitePlan }) => void): void => {
+  const cur = useApp.getState().current;
+  if (!cur?.site || wf.source !== 'site-plan') return;
+  const site = absorbSiteFlow(wf, cur.site);
+  if (site) updateProject({ site });
+};
 import { autoLayout, NODE_H, NODE_W } from '../engine/layout';
 import { validateWorkflow } from '../engine/validate';
 import type { Issue } from '../engine/validate';
@@ -106,6 +121,7 @@ function Editor() {
     setWf(next);
     projectWfRef.current = next;
     updateProject({ workflow: next });
+    absorbSiteEdit(next, updateProject);
   }, [wf, updateProject]);
 
   const undo = useCallback(() => {
@@ -115,6 +131,7 @@ function Editor() {
     setFuture((f) => [wf, ...f].slice(0, 100));
     lastCoalesce.current = null;
     setWf(prev); projectWfRef.current = prev; updateProject({ workflow: prev });
+    absorbSiteEdit(prev, updateProject);
   }, [past, wf, updateProject]);
   const redo = useCallback(() => {
     if (!future.length) return;
@@ -123,6 +140,7 @@ function Editor() {
     setPast((h) => [...h, wf].slice(-100));
     lastCoalesce.current = null;
     setWf(nxt); projectWfRef.current = nxt; updateProject({ workflow: nxt });
+    absorbSiteEdit(nxt, updateProject);
   }, [future, wf, updateProject]);
 
   /** Copies the selected nodes (and the edges between them) to an in-app clipboard. */

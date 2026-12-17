@@ -67,6 +67,17 @@ export interface Workflow {
   version: 1;
   nodes: WFNode[];
   edges: WFEdge[];
+  /**
+   * Provenance for website flows: the flow was generated from the project's
+   * SitePlan (siteFlow.ts) instead of authored by hand. `sourceSig` is the
+   * structural signature captured at generation; `sourceMarkers` lists the
+   * page / button / section ids that had a node at that moment. FlowEditor's
+   * sync (site/sync.ts) uses the pair to map flow edits back onto the plan —
+   * deletion = marker without node — while never touching hand-authored work.
+   */
+  source?: 'site-plan';
+  sourceSig?: string;
+  sourceMarkers?: string[];
 }
 
 export const emptyWorkflow = (): Workflow => ({ version: 1, nodes: [], edges: [] });
@@ -129,6 +140,16 @@ export function coerceWorkflow(value: unknown, depth = 0): Workflow {
       while (eids.has(id)) id += '_';
       eids.add(id);
       wf.edges.push({ id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label.slice(0, 60) : undefined });
+    }
+  }
+  const v2 = value as { source?: unknown; sourceSig?: unknown; sourceMarkers?: unknown };
+  if (v2.source === 'site-plan') {
+    wf.source = 'site-plan';
+    if (typeof v2.sourceSig === 'string') wf.sourceSig = v2.sourceSig.slice(0, 4000);
+    if (Array.isArray(v2.sourceMarkers)) {
+      wf.sourceMarkers = v2.sourceMarkers
+        .filter((m): m is string => typeof m === 'string')
+        .slice(0, 500);
     }
   }
   return wf;

@@ -18,7 +18,7 @@ import { SiteEditor, StyleEditor } from '../components/site/SiteEditor';
 import { SiteMapEditor } from '../components/site/SiteMapEditor';
 import { SitePreview } from '../components/site/SitePreview';
 import { DirectionPicker } from '../components/site/DirectionPicker';
-import { isSiteFlow, siteToWorkflow } from '../engine/site/siteFlow';
+import { isLegacySiteFlow, mergePositions, siteFlowUnmodified, siteToWorkflow } from '../engine/site/siteFlow';
 import { Button, Callout, Card, Modal, PageHeader, Select, Tabs } from '../components/ui';
 import { track } from '../evolve/stats';
 import type { StackId } from '../engine/stacks';
@@ -89,7 +89,14 @@ export default function SiteBuilder() {
     );
   }
 
-  const setPlan = (p: SitePlan) => updateProject((cur) => ({ site: p, ...(isSiteFlow(cur.workflow) ? { workflow: siteToWorkflow(p) } : {}) }));
+  // Regenerate the flow only while it is still exactly what we generated
+  // (or a legacy prefix-only flow): a hand-edited flow is the user's and must
+  // survive plan edits — absorbSiteFlow in FlowEditor maps its edits back instead.
+  const setPlan = (p: SitePlan) =>
+    updateProject((cur) => {
+      const regenerate = isLegacySiteFlow(cur.workflow) || siteFlowUnmodified(cur.workflow);
+      return { site: p, ...(regenerate ? { workflow: mergePositions(siteToWorkflow(p), cur.workflow) } : {}) };
+    });
   const slugs = pageSlugs(plan);
   const page = plan.pages[Math.min(pageIdx, plan.pages.length - 1)];
   const stale = !current!.generatedAt || current!.updatedAt - current!.generatedAt > 1500;
