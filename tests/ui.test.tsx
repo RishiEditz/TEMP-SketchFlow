@@ -5,7 +5,7 @@
 //  • router navigation does not re-render when the location has not changed.
 import 'fake-indexeddb/auto';
 import { describe, expect, it, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useApp } from '../src/store/app';
 import { resetNavigationGuards } from '../src/lib/router';
 import { generateForCurrent } from '../src/lib/actions';
@@ -30,6 +30,23 @@ import SketchPage from '../src/pages/Sketch';
 // jsdom has no ResizeObserver (React Flow and the editors use it); a no-op stub is enough to mount.
 if (!('ResizeObserver' in globalThis)) {
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+}
+// jsdom also lacks scrollIntoView (chat/interview views auto-scroll) and DOMMatrixReadOnly
+// (React Flow reads viewport scale in updateNodeInternals).
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = function scrollIntoView() {};
+}
+if (typeof (window as unknown as { DOMMatrixReadOnly?: unknown }).DOMMatrixReadOnly !== 'function') {
+  (window as unknown as { DOMMatrixReadOnly: unknown }).DOMMatrixReadOnly = class {
+    m22 = 1;
+    constructor(transform?: string) {
+      const m = /matrix\(([^)]+)\)/.exec(String(transform ?? ''));
+      if (m) {
+        const parts = m[1].split(',').map((v) => parseFloat(v.trim()));
+        if (Number.isFinite(parts[3])) this.m22 = parts[3];
+      }
+    }
+  };
 }
 
 // React 19 requires this flag for act() outside of react-dom/test-utils.
@@ -239,6 +256,30 @@ describe('accessibility (axe-core, real DOM)', () => {
     render(<FlowEditor />);
     await audit('flow editor');
   });
+
+  it('New Project (the three creation inputs) has no serious violations', async () => {
+    window.location.hash = '#/new';
+    const { default: NewProject } = await import('../src/pages/NewProject');
+    render(<NewProject />);
+    await waitFor(() => expect(document.body.textContent).toMatch(/Describe|Draw|Scan/));
+    await audit('new project');
+  });
+
+  it('the website builder start (starters + interview entry) has no serious violations', async () => {
+    window.location.hash = '#/site?new=1';
+    useApp.setState({ current: null, ready: true });
+    const { default: SiteBuilder } = await import('../src/pages/SiteBuilder');
+    render(<SiteBuilder />);
+    await screen.findByRole('button', { name: /Blank/ });
+    await audit('site builder start');
+  });
+
+  it('the assistant page has no serious violations', async () => {
+    const { default: Assistant } = await import('../src/pages/Assistant');
+    render(<Assistant />);
+    await waitFor(() => expect(document.querySelector('textarea')).toBeTruthy());
+    await audit('assistant');
+  });
 });
 
 describe('the assistant asks before it guesses', () => {
@@ -267,6 +308,27 @@ describe('the assistant asks before it guesses', () => {
     await waitFor(() => expect(view.container.textContent).toMatch(/Got it —/));
     expect(view.container.textContent).toMatch(/Make a flowchart/);
     expect(view.container.textContent).not.toMatch(/Create Habit Tracker|Create Expense Tracker/);
+  });
+
+  it('a chat with real steps becomes a real project: Make a flowchart creates it and opens the editor', async () => {
+    const { default: Assistant } = await import('../src/pages/Assistant');
+    const view = render(<Assistant />);
+    const box = view.container.querySelector('textarea') as HTMLTextAreaElement;
+    const form = box.closest('form')!;
+    // Explicit steps so the rules-based planner has real logic to draw (no model needed).
+    fireEvent.change(box, { target: { value: 'ask for the price and quantity, calculate total = price * quantity, show the total' } });
+    await act(async () => { fireEvent.submit(form); });
+    const makeFlow = await screen.findByRole('button', { name: 'Make a flowchart' });
+    await act(async () => { fireEvent.click(makeFlow); });
+    // Success state: navigated into the editor with the created project (the success toast is
+    // rendered by the app shell, which page-level tests do not mount).
+    await waitFor(() => expect(window.location.hash).toBe('#/flow'));
+    const cur = useApp.getState().current;
+    expect(cur).toBeTruthy();
+    expect(cur!.workflow.nodes.length).toBeGreaterThan(1);
+    expect(cur!.workflow.nodes.some((n) => n.kind === 'process')).toBe(true);
+    expect(cur!.name.length).toBeGreaterThan(0);
+    expect(cur!.stack).toBeTruthy(); // the project carries its chosen stack; code generates on demand
   });
 });
 
@@ -481,6 +543,51 @@ describe('flowchart editor: add, persist, undo/redo, delete', () => {
     expect((screen.getByRole('button', { name: 'Previous match' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('generating a broken flowchart fails with the engine’s issues and writes no placeholder code', async () => {
+    await act(async () => {
+      useApp.getState().updateProject({
+        files: {},
+        workflow: {
+          version: 1,
+          nodes: [
+            { id: 'n1', kind: 'start', label: 'Start', x: 0, y: 0 },
+            { id: 'n2', kind: 'process', label: 'Set total = mysteryFn(2)', code: 'total = mysteryFn(2)', x: 0, y: 96 },
+            { id: 'n3', kind: 'end', label: 'End', x: 0, y: 192 },
+          ],
+          edges: [
+            { id: 'e1', source: 'n1', target: 'n2' },
+            { id: 'e2', source: 'n2', target: 'n3' },
+          ],
+        },
+      });
+    });
+    const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+    render(<FlowEditor />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate code' })); });
+    // The side panel renders twice in jsdom (desktop + mobile sheet) — first instance.
+    await waitFor(async () => expect((await screen.findAllByText('Code was not generated')).length).toBeGreaterThan(0));
+    expect((await screen.findAllByText(/mysteryFn/)).length).toBeGreaterThan(0); // the engine’s own message, shown
+    expect(window.location.hash).not.toBe('#/code'); // no fake success navigation
+    expect(Object.keys(useApp.getState().current!.files)).toHaveLength(0); // nothing generated
+  });
+
+  it('the side panel follows the viewport: closed on narrow screens, open on wide ones', async () => {
+    const orig = window.innerWidth;
+    const setW = (v: number) => Object.defineProperty(window, 'innerWidth', { value: v, configurable: true, writable: true });
+    try {
+      setW(700);
+      const { default: FlowEditor } = await import('../src/pages/FlowEditor');
+      const narrow = render(<FlowEditor />);
+      expect(narrow.container.querySelectorAll('[aria-label="Close panel"]')).toHaveLength(0); // panel closed
+      cleanup();
+      setW(1400);
+      const wide = render(<FlowEditor />);
+      expect(within(wide.container).getAllByRole('button', { name: 'Close panel' }).length).toBeGreaterThan(0);
+    } finally {
+      setW(orig);
+    }
+  });
+
   it('an idea described in text becomes a real editable flowchart with its open questions (§2C)', async () => {
     const { default: FlowEditor } = await import('../src/pages/FlowEditor');
     render(<FlowEditor />);
@@ -596,6 +703,34 @@ describe('website creation: description → design direction → project', () =>
     expect(cur.files['index.html']).toContain('<title>Sweet Crumbs</title>');
     expect(window.location.hash).toBe('#/site');
   });
+
+  it('changing the design direction after generation regenerates the real styles', async () => {
+    const SiteBuilder = (await import('../src/pages/SiteBuilder')).default;
+    render(<SiteBuilder />);
+    // Build quickly from a starter (picker first — never silently defaulted).
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /Portfolio/ })); });
+    await screen.findByRole('heading', { name: 'Choose a design direction' });
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Bold block/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Build with Bold block/ })); });
+    await screen.findByText('My Portfolio', { selector: 'h1' });
+    expect(useApp.getState().current!.files['styles.css']).toContain('direction: bold block');
+
+    // Post-generation edit: Look & name → pick a different direction.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Look & name' })); });
+    const editorial = await screen.findByRole('button', { name: 'Editorial' });
+    expect(editorial.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => { fireEvent.click(editorial); });
+    expect(editorial.getAttribute('aria-pressed')).toBe('true');
+    expect(useApp.getState().current!.site!.style.direction).toBe('editorial');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Done' })); });
+
+    // Regenerate: the actual stylesheet changes direction, the old one is gone.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^(Generate code|Regenerate)$/ })); });
+    await waitFor(() => expect(useApp.getState().current!.files['styles.css']).toContain('direction: editorial'));
+    expect(useApp.getState().current!.files['styles.css']).not.toContain('direction: bold block');
+    // Success state: the regenerated stylesheet no longer carries the old direction.
+    expect(useApp.getState().current!.generatedAt).toBeGreaterThan(0);
+  });
 });
 
 describe('universal classification on New Project', () => {
@@ -687,5 +822,97 @@ describe('text → flowchart → code journey', () => {
     expect(cur.workflow.nodes.length).toBeGreaterThan(2); // the description became a flowchart
     expect(Object.keys(cur.files).length).toBeGreaterThan(0); // …and the flowchart became code
     expect(useApp.getState().toasts.some((t) => t.text.includes('Project created with'))).toBe(true);
+  });
+});
+
+
+describe('shared confirm dialog (Escape / Cancel always safe)', () => {
+  beforeEach(async () => { await useApp.getState().init(); });
+  afterEach(() => cleanup());
+
+  it('Escape and Cancel resolve the pending confirm as false; Confirm resolves true', async () => {
+    const { ConfirmHost } = await import('../src/components/ConfirmHost');
+    render(<ConfirmHost />);
+
+    let answer: boolean | null = null;
+    await act(async () => {
+      void useApp.getState().askConfirm({ title: 'Delete project?', message: 'This cannot be undone.' }).then((r) => { answer = r; });
+    });
+    await screen.findByRole('dialog');
+    expect(screen.getByText('This cannot be undone.')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(answer).toBe(false));
+
+    answer = null;
+    await act(async () => {
+      void useApp.getState().askConfirm({ title: 'Delete again?', message: 'Second try.' }).then((r) => { answer = r; });
+    });
+    await screen.findByRole('dialog');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
+    await waitFor(() => expect(answer).toBe(false));
+
+    answer = null;
+    await act(async () => {
+      void useApp.getState().askConfirm({ title: 'Proceed?', message: 'All good.' }).then((r) => { answer = r; });
+    });
+    await screen.findByRole('dialog');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })); });
+    await waitFor(() => expect(answer).toBe(true));
+  });
+});
+
+describe('site starter & guided-interview journeys', () => {
+  beforeEach(async () => {
+    resetNavigationGuards();
+    window.location.hash = '#/site?new=1';
+    await useApp.getState().init();
+    useApp.setState({ current: null, ready: true });
+  });
+  afterEach(() => cleanup());
+
+  it('a starter goes through the direction picker into a built project with a unified flowchart', async () => {
+    const SiteBuilder = (await import('../src/pages/SiteBuilder')).default;
+    render(<SiteBuilder />);
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /Restaurant \/ café/ })); });
+    // Nothing was silently defaulted: the picker appears before any project exists.
+    await screen.findByRole('heading', { name: 'Choose a design direction' });
+    expect(useApp.getState().current).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Modern minimal/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Build with Modern minimal/ })); });
+    await screen.findByText('My Café', { selector: 'h1' });
+
+    const cur = useApp.getState().current!;
+    expect(cur.site).toBeTruthy();
+    expect(cur.site!.pages.map((p) => p.name)).toContain('Menu');
+    expect(cur.site!.style.direction).toBeTruthy();
+    expect(cur.workflow.nodes.length).toBeGreaterThan(2); // plan → unified visitor flowchart
+    expect(cur.files['index.html']).toContain('My Café');
+  });
+
+  it('the guided interview: idea → skip-with-suggestions → direction → built project', async () => {
+    const SiteBuilder = (await import('../src/pages/SiteBuilder')).default;
+    render(<SiteBuilder />);
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /guided interview/ })); });
+
+    const answer = await screen.findByLabelText('Your answer');
+    await act(async () => { fireEvent.change(answer, { target: { value: 'A website for my pottery studio called Clay Studio with a gallery and contact form' } }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send answer' })); });
+
+    // Fill the remaining questions from suggestions rather than typing each one.
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /Skip the rest/ })); });
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Open in the builder' })); });
+
+    // The plan has no direction yet → the picker, then the build.
+    await screen.findByRole('heading', { name: 'Choose a design direction' });
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Editorial/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Build with Editorial/ })); });
+
+    await waitFor(() => expect(useApp.getState().current?.site).toBeTruthy());
+    const cur = useApp.getState().current!;
+    expect(cur.site!.pages.length).toBeGreaterThan(0);
+    expect(cur.site!.style.direction).toBe('editorial');
+    expect(cur.workflow.nodes.length).toBeGreaterThan(2);
+    expect(Object.keys(cur.files).length).toBeGreaterThan(0);
+    expect(cur.files['index.html']).toBeTruthy();
   });
 });

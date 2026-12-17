@@ -483,7 +483,14 @@ function Editor() {
         ))}
         {panel === 'issues' && (
           <>
-            {genIssues && <Callout tone="error" title="Code was not generated">Fix the errors below, then generate again.</Callout>}
+            {genIssues && (
+              <Callout tone="error" title="Code was not generated">
+                <p>Fix these problems, then generate again — no placeholder code was written:</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {genIssues.map((m, k) => <li key={k}>{m}</li>)}
+                </ul>
+              </Callout>
+            )}
             {validation.issues.length === 0 ? (
               <Callout tone="success" title="No problems found">The flowchart is complete and ready for code generation.</Callout>
             ) : (
